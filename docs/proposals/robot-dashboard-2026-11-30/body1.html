@@ -1,0 +1,83 @@
+<h1>Robot Dashboard: one door to all run data</h1>
+<div class="mut">2026-11-30 · Claude Code (Opus 5.5) · answers Daily Note Nov 30, “robot_dashboard almost?” · proposals only, nothing built yet</div>
+
+<div class="verdict"><b>Verdict.</b> Yes. Every view you named takes the same input: <b>a selection of runs</b>. So it belongs behind one entry point with a side rail.
+<ul>
+<li><b>What blocks it is the data, not the viewer.</b> Today a “run” is saved in <b>~7 formats by ~10 writers</b>, with no shared run id and no catalog.</li>
+<li><b>Recorder (recommended: R2).</b> One call, <code>record(deployment=…, kind=…)</code>, writes one <b>MCAP + <code>run.json</code></b> per run into <b>one root folder</b>. Tags do the sorting that folders used to do. Retention (auto-clear dev runs, keep calibration runs) and offload are both rules on those tags.</li>
+<li><b>Dashboard (recommended: D1 + D3 + D4 home).</b> A <b>left icon rail</b> (Shopify / VS Code style, labels on hover). Beside it a <b>run list</b> you filter by tags. The chosen view draws the selected runs. Ctrl+K jumps anywhere, and the rail's Home item is the overview.</li>
+</ul></div>
+
+<h2>1 · What we do today to save run data</h2>
+<p>Inventory from a read-only sweep of bam_ws, data_recorder, traj_compare, sim2real, like_keras, robot_msgs and the agents, 2026-11-30:</p>
+<table class="t">
+<tr><th>Writer</th><th>Format</th><th>Where it lands</th><th>Tags / metadata</th></tr>
+<tr><td><b>data_recorder</b> service (always on)</td><td><code>.rrd</code>, schema <code>data-recorder/1</code></td><td><code>/archive/datasets/bam_rig/recorder/</code>: fault dumps (last 300 s + 5 s) and a 2 Hz hourly low-rate log</td><td><code>domain</code> (real / kin / mujoco / twin), <code>dumps/index.jsonl</code></td></tr>
+<tr><td>traj_integration_tests <code>RunTrace</code></td><td>npz + json (<code>runtrace-v1</code>)</td><td><code>…/out/</code> (5.3 GB); twin replays in <code>bam_rig/runs/&lt;deployment&gt;__twin-V__date/</code></td><td>environment, replay_of, twin_version</td></tr>
+<tr><td>bam_rack_twin hardware runs</td><td>npz + json (different schema) + robot_msgs JointTrajectory</td><td><code>bam_rig/rack_&lt;date&gt;/&lt;routine&gt;/</code> (25 date folders)</td><td>“recorder: bam_rack_twin.hardware v”</td></tr>
+<tr><td>sim2real calibration Ledger</td><td>events.jsonl + json</td><td><code>~/.local/share/sim2real/calibrations</code></td><td>twin id</td></tr>
+<tr><td>like_keras <code>dep.record()</code></td><td><b>MCAP</b> (Arrow messages)</td><td>one file so far: <code>rack_2026-11-28/lk_pendulum_always_on/core.mcap</code></td><td>—</td></tr>
+<tr><td>robot_msgs <code>msg.save()</code> / <code>write_bag</code></td><td>json / npz / ROS bag</td><td>wherever the caller says</td><td>—; <code>compare.Run</code> has <b>no disk format</b></td></tr>
+<tr><td>grasp_bench, robot_bt, bam_sim, scenario-db, black-box agents, robot_activity</td><td>JSONL ledgers, bb-run/1 json, npz, rrd</td><td>their own folders</td><td>their own</td></tr>
+</table>
+<ul>
+<li><b>Indexes that exist:</b> deployment records (<code>deployment.json</code>, <code>bam-deployment/1</code>, with <code>sources[]</code> globs), the bam_deployments cache (runtrace only), and data_recorder's replay-link index (1,602 <code>.rrd</code> only). <b>None of these spans everything.</b></li>
+<li><b>Readers:</b> traj_compare (dataset / coverage / runs workbench), sim2real deployments workbench, robot_dashboards' composed Rerun viewers, about 20 W&amp;B trackers. Each one reparses its own formats.</li>
+<li><b>Gaps:</b> no shared run id; no git sha or <code>kind</code> tag in a shared way; scripts and sims become <code>.rrd</code> only through an import step; nothing gets offloaded; <code>/</code> (NVMe) is 86 % full while <code>/archive</code> has 8.8 TB free.</li>
+</ul>
+
+<h2>2 · Five proposals for a standard data recorder</h2>
+<p>All five share the same front door, which is the part you asked for: <i>“just give it the data and it deals with everything else.”</i></p>
+<pre>from data_recorder import record                      # one door, scripts and the wired system alike
+
+with record(deployment="pendulum_can11", kind="dev", backend="real") as run:   # kind: dev | calibration | evidence | …
+    for t, state in robot.stream():
+        run.log(t, state)                             # any robot_msgs message; the type picks the channel
+    run.event("fault", code=33)
+# the recorder picks the run id, file name, shards, git sha, host, robot, deployment; writes run.json; registers it in the catalog</pre>
+<ul>
+<li>When <b>wired into the system</b>, it is the same <code>record()</code> as a like_keras component on a port. When <b>scripting</b>, you call it by hand.</li>
+<li>The ring buffer stays: the always-on recorder's dump is just a <code>record()</code> with <code>kind="fault"</code>.</li>
+</ul>
+
+<div class="prop"><h3>R1 · Rerun-native: <code>.rrd</code> is the run</h3>
+<div class="pc"><div><ul><li>Extend what runs today: <code>Recorder.to_file</code> becomes <code>record()</code>, and tags go in as Rerun recording properties.</li><li>The catalog is the open-source <code>rerun server</code> (0.32, May 2026). Datasets = deployments, segments = runs, loaded on demand, larger than RAM.</li><li>The PyTorch dataloader reads straight from the catalog.</li></ul></div>
+<div><ul><li>+ Zero conversion; 1,602 rrd already exist; the dashboard is mostly Rerun.</li><li>− <code>.rrd</code> needs a viewer at least as new as the SDK that wrote it, so it is a weak archive format. Rerun-only.</li></ul></div></div></div>
+
+<div class="prop"><h3>R2 · MCAP + <code>run.json</code> per run, catalog rebuilt from disk <span class="rec">RECOMMENDED</span></h3>
+<div class="pc"><div><ul><li>One run = one folder: <code>&lt;root&gt;/&lt;yyyy-mm-dd&gt;/&lt;run-id&gt;/run.mcap</code> (auto-split at ~2 GB) + <code>run.json</code> (tags, git sha, robot, deployment, backend, kind, retention) + videos.</li><li>Tags are also MCAP metadata records, so the file describes itself. Schemas are robot_msgs types; like_keras already writes MCAP.</li><li>The catalog is a SQLite/DuckDB index <b>rebuilt by scanning <code>run.json</code></b> (disposable). <code>rerun server</code> can serve it for viewing; Rerun opens MCAP directly.</li></ul></div>
+<div><ul><li>+ Stable, open, indexed format; Rerun, Foxglove and Lichtblick all open it; it matches the decision you already made this morning (“Kept data in MCAP, <code>.rrd</code> only for live viewing”).</li><li>+ ReductStore (R3) slots in later without changing the files.</li><li>− Importers for the old npz/json runs are needed (data_recorder already has three).</li></ul></div></div></div>
+
+<div class="prop"><h3>R3 · ReductStore as the store: buckets are literally buckets</h3>
+<div class="pc"><div><ul><li><code>record()</code> writes labelled records into a ReductStore bucket. Labels: deployment, kind, robot, backend.</li><li>A per-bucket FIFO quota is the retention (dev bucket, 200 GB, oldest first). Label-conditional replication is the offload (calibration and evidence go offsite, dev stays).</li><li>That is your “folders → buckets that we track storage in and move remotely”, off the shelf (Apache-2.0 core).</li></ul></div>
+<div><ul><li>+ Retention, quota and offload are config, not code. It is built for edge sites.</li><li>− One more service. Records are blobs, so viewing needs an export to MCAP or rrd. Overkill while there is one machine. Right at the first remote site.</li></ul></div></div></div>
+
+<div class="prop"><h3>R4 · LeRobot v3 dataset: training-ready from day one</h3>
+<div class="pc"><div><ul><li>Runs are episodes. Parquet for state and action, MP4 per camera, <code>meta/info.json</code> for the schema. Size-bounded shards (100 MB parquet / 200 MB video) rotate automatically.</li><li>Push to the HF hub; Rerun imports LeRobot v3 natively.</li></ul></div>
+<div><ul><li>+ Free sharding and normalisation stats, and the training ecosystem reads it.</li><li>− It is fixed-fps frames: multi-rate CAN, events, faults and calibration do not fit. Better as an <b>export</b> from R2 than as the recorder.</li></ul></div></div></div>
+
+<div class="prop"><h3>R5 · Parquet lake + DuckDB: every run is a row you can query</h3>
+<div class="pc"><div><ul><li>Each stream is Arrow → Parquet, hive-partitioned <code>kind=dev/deployment=…/date=…/</code>. The like_keras Arrow messages map 1:1.</li><li>Coverage, comparison and leaderboards become SQL across all runs (“RMS error by speed, last 7 days, real only”).</li></ul></div>
+<div><ul><li>+ The best analytics; the same files work locally or on S3.</li><li>− No stock viewer opens it. Playback still needs MCAP or rrd. A good <b>derived layer</b> over R2 (DuckDB reads MCAP-derived parquet), not the primary.</li></ul></div></div></div>
+
+<h3>Folders vs tags: your instinct is right</h3>
+<ul>
+<li><b>One root, sorted by tags.</b> <code>/archive/runs/</code>, on the ZFS drive (bulk data per drive roles; NVMe is 86 % full). Extra roots are allowed (<code>roots=[…]</code> in one config), but every writer defaults to the one.</li>
+<li><b>The <code>kind</code> tag decides handling, not the folder:</b>
+<table class="t"><tr><th>kind</th><th>retention</th><th>offload</th></tr>
+<tr><td>dev</td><td>auto-clear after 14 days unless pinned (<code>run.keep()</code>, or “Keep” in the dashboard turns it into evidence)</td><td>none</td></tr>
+<tr><td>fault (ring-buffer dumps)</td><td>90 days</td><td>offsite</td></tr>
+<tr><td>evidence (a gate or report cited it)</td><td>forever</td><td>offsite</td></tr>
+<tr><td>calibration</td><td>forever, versioned with the twin</td><td>offsite</td></tr></table></li>
+<li><b>The sweeper is storage-monitor</b> (“THE cleanup tool”): it gains a retention rule over <code>run.json</code>, not a new tool. Offload uses rclone or restic to B2/Wasabi now, then ReductStore replication later.</li>
+</ul>
+
+<h3>Stock part per element (R2)</h3>
+<table class="t"><tr><th>Element</th><th>Stock part</th><th>What we write</th></tr>
+<tr><td>File format</td><td>MCAP (<code>mcap</code> python lib)</td><td>robot_msgs → MCAP schema mapping (like_keras has one)</td></tr>
+<tr><td>Live view / playback</td><td>Rerun 0.40+ opening MCAP; ring buffer stays <code>.rrd</code></td><td>—</td></tr>
+<tr><td>Catalog</td><td>SQLite/DuckDB; <code>rerun server</code> for serving</td><td>a ~100-line scanner of <code>run.json</code></td></tr>
+<tr><td>Retention</td><td>storage-monitor rule</td><td>kind → days table</td></tr>
+<tr><td>Offload</td><td>rclone / restic → ReductStore later</td><td>which kinds leave</td></tr>
+<tr><td>Training export</td><td>LeRobot v3 writer</td><td>an export command</td></tr>
+<tr><td>Run type</td><td>robot_msgs <code>compare.Run</code></td><td>its missing <code>load(run_dir)</code></td></tr></table>

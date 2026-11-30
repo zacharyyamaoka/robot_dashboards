@@ -1,0 +1,152 @@
+<h2>3 · Is the input to all of them the same?</h2>
+<p><b>Yes: a selection of runs from the catalog.</b> What changes from view to view is how many runs it takes and how it groups them. Each view declares that, and the shell does the rest.</p>
+<table class="t"><tr><th>View (exists today)</th><th>Takes</th><th>Grouped by</th><th>Stock renderer</th></tr>
+<tr><td>Robot viewer (composed Rerun)</td><td>1 run × N backends</td><td>backend</td><td>robot_dashboards.robot_viewer → Rerun</td></tr>
+<tr><td>Trajectory comparison</td><td>2+ runs on the same target</td><td>target</td><td>traj_compare dataset/run report</td></tr>
+<tr><td>Trajectory coverage</td><td>a dataset (many runs)</td><td>deployment × joint</td><td>traj_compare coverage workbench</td></tr>
+<tr><td>Model × Dataset</td><td>runs × solutions</td><td>solution, task</td><td>data-ui leaderboard pivot</td></tr>
+<tr><td>Sim ↔ real</td><td>paired runs</td><td>model</td><td>robot_dashboards sim2real_*</td></tr>
+<tr><td>Storage</td><td>everything</td><td>kind, deployment</td><td>data-ui table</td></tr></table>
+<pre>View(key="comparison", label="Trajectory comparison", takes=Runs(min=2, same="target"), open=traj_compare.report)   # one line per view; the rail is generated</pre>
+
+<h2>4 · Five proposals for the Robot Dashboard</h2>
+<p class="mut">Static mocks with plausible data. Hover the rail in D1 to see the Shopify-style labels open.</p>
+
+<div class="prop"><h3>D1 · Side rail + run list + view <span class="rec">RECOMMENDED SHELL</span></h3>
+<p>The VS Code / Shopify pattern you pointed at. The rail picks the <i>view</i>, the list picks the <i>runs</i>, and the main area draws one with the other. The selection stays put when you switch views, so comparing the same two runs in Robot viewer and then Comparison is one click.</p>
+<div class="mock" id="m1">
+  <div class="rail">
+    <div class="ri on" title="Runs">▤<span>Runs</span></div>
+    <div class="ri" title="Robot viewer">◎<span>Robot viewer</span></div>
+    <div class="ri" title="Coverage">⁙<span>Coverage</span></div>
+    <div class="ri" title="Comparison">⟋<span>Comparison</span></div>
+    <div class="ri" title="Model × Dataset">▦<span>Model × Dataset</span></div>
+    <div class="ri" title="Sim ↔ real">⇄<span>Sim ↔ real</span></div>
+    <div class="ri sp"></div>
+    <div class="ri" title="Storage">⛁<span>Storage</span></div>
+  </div>
+  <div class="runs">
+    <div class="srch">⌕ deployment:pendulum_can11 kind:dev</div>
+    <div class="facets"><b>kind</b> dev 412 · calibration 9 · evidence 37</div>
+    <div class="run sel"><i class="dot g"></i>real-play sine_07 <em>11:42 · real</em></div>
+    <div class="run sel"><i class="dot b"></i>real-play sine_07 <em>11:41 · mujoco</em></div>
+    <div class="run"><i class="dot g"></i>pid hold +45° <em>11:20 · real</em></div>
+    <div class="run"><i class="dot r"></i>suite #23 chirp <em>10:58 · real · FAULT</em></div>
+    <div class="run"><i class="dot g"></i>jerk ladder r7 <em>10:31 · real</em></div>
+    <div class="run"><i class="dot y"></i>warm-up cold <em>09:02 · real</em></div>
+  </div>
+  <div class="main">
+    <div class="crumb">Robot viewer · 2 runs selected <span class="pill">real</span><span class="pill b">mujoco</span></div>
+    <div class="grid2">
+      <div class="pane arm">⟟ URDF · two ghosts</div>
+      <div class="pane"><svg viewBox="0 0 200 70"><path d="M0 40 C30 5 60 70 100 35 S170 10 200 40" class="lg"/><path d="M0 42 C30 9 60 66 100 37 S170 14 200 43" class="lb"/></svg><small>link angle (°)</small></div>
+      <div class="pane"><svg viewBox="0 0 200 70"><path d="M0 60 L40 55 L80 30 L120 50 L160 20 L200 45" class="lg"/></svg><small>effort (N·m)</small></div>
+      <div class="pane"><svg viewBox="0 0 200 70"><path d="M0 65 L50 62 L100 50 L120 20 L150 58 L200 60" class="lr"/></svg><small>tracking error (°)</small></div>
+    </div>
+  </div>
+</div>
+<ul><li>+ It answers “all of it, one place” directly, and it is the layout you already know from the Vibe Tracks dropdown, turned sideways.</li><li>− Three columns are tight on a laptop. The run list folds away (a draggable, remembered width, per your resizable-panels rule).</li></ul></div>
+
+<div class="prop"><h3>D2 · Runs table first, views are verbs</h3>
+<p>The W&amp;B project page or Foxglove “Recordings” pattern: home is a data-ui table of every run with tag facets and the metric columns. You select rows, then choose <i>Open in…</i>.</p>
+<div class="mock" id="m2">
+  <div class="main full">
+    <div class="topbar"><b>Runs</b><span class="srch in">⌕ filter…</span><span class="btn">Open in ▾</span></div>
+    <div class="chips"><span class="chip on">deployment: pendulum_can11 ×</span><span class="chip">robot ▾</span><span class="chip">kind ▾</span><span class="chip">backend ▾</span><span class="chip">last 7 d ▾</span></div>
+    <table class="tbl">
+      <tr><th></th><th>when</th><th>run</th><th>deployment</th><th>kind</th><th>backends</th><th>RMS err</th><th>FF share</th><th>size</th></tr>
+      <tr class="sel"><td>☑</td><td>11:42</td><td>real-play sine_07</td><td>pendulum_can11</td><td>dev</td><td>real · mujoco</td><td>0.31°</td><td>0.84</td><td>38 MB</td></tr>
+      <tr class="sel"><td>☑</td><td>11:20</td><td>pid hold +45°</td><td>pendulum_can11</td><td>dev</td><td>real</td><td>0.02°</td><td>0.91</td><td>4 MB</td></tr>
+      <tr><td>☐</td><td>10:58</td><td>suite #23 chirp</td><td>pendulum_can11</td><td>evidence</td><td>real · twin</td><td class="red">FAULT</td><td>—</td><td>51 MB</td></tr>
+      <tr><td>☐</td><td>10:31</td><td>jerk ladder r7</td><td>pendulum_can11</td><td>dev</td><td>real</td><td>0.44°</td><td>0.78</td><td>12 MB</td></tr>
+      <tr><td>☐</td><td>Nov 29</td><td>hand-eye capture</td><td>fivebar_cell</td><td>calibration</td><td>real</td><td>—</td><td>—</td><td>220 MB</td></tr>
+    </table>
+    <div class="menu">Open 2 runs in…<div>◎ Robot viewer</div><div>⟋ Trajectory comparison</div><div>⁙ Coverage</div><div>▦ Model × Dataset</div></div>
+  </div>
+</div>
+<ul><li>+ Best for “find the run”: sorting and filtering by deployment / kind / RMS error is the whole screen.</li><li>− Views feel second-class, with a click to get in and a click to get out. Best folded into D1 as its Runs view (it is the D1 list, full width).</li></ul></div>
+
+<div class="prop"><h3>D3 · Ctrl+K first</h3>
+<p>The Raycast / Linear pattern: one search box that understands tags and view names. <code>compare pendulum sine_07 real vs mujoco ↵</code> opens the comparison. Actions (Keep, Export to LeRobot) live there too.</p>
+<div class="mock" id="m3">
+  <div class="main full dim">
+    <div class="palette">
+      <div class="pin">⌕ <b>compare</b> pendulum sine_07 real vs mujoco<span class="cursor">|</span></div>
+      <div class="grp">VIEWS</div>
+      <div class="opt on">⟋ Trajectory comparison <em>— sine_07 · real ↔ mujoco · 2 runs</em><kbd>↵</kbd></div>
+      <div class="opt">◎ Robot viewer <em>— same 2 runs overlaid</em></div>
+      <div class="grp">RUNS</div>
+      <div class="opt">real-play sine_07 <em>pendulum_can11 · 11:42 · dev</em></div>
+      <div class="opt">real-play sine_07 <em>pendulum_can11 · Nov 29 · evidence</em></div>
+      <div class="grp">ACTIONS</div>
+      <div class="opt">⛁ Keep these runs (move dev → evidence)</div>
+    </div>
+  </div>
+</div>
+<ul><li>+ It is the fastest route once you know what you want, and an agent can drive it (same query string → same page: human/AI parity).</li><li>− You can't discover anything from an empty box. It's a layer on D1, not a shell of its own.</li></ul></div>
+
+<div class="prop"><h3>D4 · Overview cockpit (Home)</h3>
+<p>The Grafana-home pattern. One calm page answers “what did the robots do today?”: run counts by deployment, faults, the sim↔real trend against its gate, coverage gaps and storage per kind. Each card drills into its view with the matching runs already selected.</p>
+<div class="mock" id="m4">
+  <div class="main full">
+    <div class="topbar"><b>Today</b><span class="mut">all robots · Nov 30</span></div>
+    <div class="cards">
+      <div class="card"><small>Runs today</small><big>146</big><div class="bars"><i style="height:60%"></i><i style="height:30%"></i><i style="height:90%"></i><i style="height:20%"></i></div><small class="mut">pendulum · fivebar · ur5e sim · hyperspectral</small></div>
+      <div class="card"><small>Faults</small><big class="red">3</big><small>suite #23 chirp · 10:58<br>fivebar homing · 08:12<br>ur5e sim collision · 07:40</small></div>
+      <div class="card"><small>Sim ↔ real (pendulum)</small><big>±14 %</big><svg viewBox="0 0 120 30"><path d="M0 25 L20 22 L40 24 L60 15 L80 12 L100 9 L120 8" class="lg"/></svg><small class="mut">gate ±20 % · 7-day trend</small></div>
+      <div class="card"><small>Coverage (ruler suite)</small><div class="heat"><i class="h3"></i><i class="h2"></i><i class="h1"></i><i class="h0"></i><i class="h2"></i><i class="h3"></i><i class="h3"></i><i class="h1"></i><i class="h0"></i><i class="h0"></i><i class="h1"></i><i class="h2"></i></div><small class="mut">gaps near ±135°, &gt;80 % jerk</small></div>
+      <div class="card wide"><small>Storage — /archive/runs</small><div class="stack"><i class="s1" style="width:58%">dev 41 GB · auto-clear 14 d</i><i class="s2" style="width:22%">evidence 16 GB</i><i class="s3" style="width:12%">calib 8 GB</i><i class="s4" style="width:8%">free</i></div><small class="mut">→ offsite: evidence + calibration only</small></div>
+    </div>
+  </div>
+</div>
+<ul><li>+ It gives you the “I can always check it out” glance, and the storage breakdown by type that you asked for.</li><li>− On its own it only summarises. It is the rail's Home item.</li></ul></div>
+
+<div class="prop"><h3>D5 · Rerun-native: no app of our own</h3>
+<p><code>rerun server</code>'s catalog is the run list (datasets = deployments, segments = runs). Each view is a saved blueprint, and a 20-line launcher opens the right one.</p>
+<div class="mock" id="m5">
+  <div class="rrpanel">
+    <div class="grp">CATALOG · rerun server</div>
+    <div class="opt">▾ pendulum_can11 <em>dataset</em></div>
+    <div class="opt in on">sine_07 · real</div>
+    <div class="opt in">sine_07 · mujoco</div>
+    <div class="opt in">pid hold +45°</div>
+    <div class="opt">▸ fivebar_cell</div>
+    <div class="opt">▸ ur5e_sim</div>
+    <div class="grp">BLUEPRINTS</div>
+    <div class="opt on">Robot viewer</div><div class="opt">Comparison</div><div class="opt">Coverage</div>
+  </div>
+  <div class="main">
+    <div class="crumb">Rerun Viewer 0.32 · blueprint “Robot viewer”</div>
+    <div class="grid2">
+      <div class="pane arm">⟟ 3D</div>
+      <div class="pane"><svg viewBox="0 0 200 70"><path d="M0 40 C30 5 60 70 100 35 S170 10 200 40" class="lg"/></svg><small>/joints/revolute_1</small></div>
+      <div class="pane wide2"><div class="tl"><i></i></div><small>timeline · t</small></div>
+    </div>
+  </div>
+</div>
+<ul><li>+ The least code; very stock.</li><li>− Only Rerun views fit. traj_compare's HTML reports, the data-ui leaderboard and storage don't, and there's no tag filtering beyond what Rerun's catalog UI offers. Keep it as the <b>renderer</b> inside D1, not the shell.</li></ul></div>
+
+<h3>The pick: D1 shell, D4 as Home, D3 on Ctrl+K, D2 as the Runs view, Rerun (D5) embedded for 3D and time series</h3>
+<ul>
+<li><b>Home:</b> the overview cockpit. <b>Runs:</b> the full-width table. Then <b>one rail item per view</b>, generated from the <code>View(...)</code> list, and Storage at the bottom.</li>
+<li><b>Stock parts:</b> data-ui for the run list and tables; <code>@rerun-io/web-viewer</code> embedded for rrd/MCAP; traj_compare pages as they are; stable_preview_switcher for Stable/Preview. What we write: the shell and the catalog query.</li>
+<li><b>Home repo:</b> <code>robot_dashboards</code> (it already owns the use-case views and has “static HTML / other viewers” on its roadmap), as <code>robot-dashboard serve --root /archive/runs</code>.</li>
+</ul>
+
+<h2>5 · Decided for you, next, needs you</h2>
+<ul>
+<li><b>Decided (reversible):</b> R2 (MCAP + run.json) over R1/R3–R5. One root, <code>/archive/runs</code>. The <code>kind</code> tag drives retention (dev 14 d). The D1 shell lives in robot_dashboards. Undo: this is a proposal; nothing is written into code yet.</li>
+<li><b>Next, in order:</b>
+<ol>
+<li><code>record()</code> + <code>run.json</code> + the catalog scanner in data_recorder (a contract change, so it lands alone first: a barrier).</li>
+<li><code>compare.Run.load(run_dir)</code> in robot_msgs.</li>
+<li>Importers that turn runtrace-v1 and rack npz into run folders (a backfill).</li>
+<li>The D1 shell with Home + Runs + Robot viewer.</li>
+<li>Comparison / coverage / leaderboard moved behind the rail.</li>
+<li>The retention rule in storage-monitor.</li>
+</ol></li>
+<li><b>Needs you:</b> only the dev auto-clear window (default <b>14 days</b>, since it deletes data) and whether offsite starts now on B2 (money) or waits for ReductStore at the first site (default: <b>wait</b>).</li>
+<li><b>Deliberately not done:</b> no code. You asked for proposals, and step 1 changes a frozen contract that others import.</li>
+</ul>
+<p class="mut">Sources: Rerun 0.32 catalog / <code>rerun server</code> (<a href="https://rerun.io/docs/concepts/query-and-transform/catalog-object-model">rerun.io</a>, <a href="https://ref.rerun.io/docs/python/main/catalog/">ref.rerun.io</a>); MCAP metadata &amp; indexed search (<a href="https://mcap.dev/spec">mcap.dev/spec</a>, <a href="https://foxglove.dev/blog/announcing-mcap-metadata-and-attachments-support">Foxglove blog</a>, <a href="https://docs.foxglove.dev/changelog/foxglove/v2.38.0">Foxglove 2.38</a>); LeRobot v3 (<a href="https://huggingface.co/docs/lerobot/lerobot-dataset-v3">HF docs</a>); vault: <i>The Outside View — Data Flow… (2026-11-30)</i>, <i>MOC - Run Data (Nov 17)</i>, <i>MOC - Data Recorder (Nov 13)</i>, <i>Stock Robot Viewers and Dashboards — Prior Art (2026-11-24)</i>.</p>
+</div></body></html>

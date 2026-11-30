@@ -1,0 +1,278 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot Dashboard — one door to run data (2026-11-30)</title>
+<style>
+:root{--bg:#111316;--fg:#e6e8eb;--mut:#8b929b;--line:#2a2f36;--card:#171a1f;--acc:#e8913a;--g:#5cb85c;--b:#5aa9e6;--r:#e5534b;--y:#d9b44a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 16px 80px}h1{font-size:26px;margin:0 0 6px}h2{margin:44px 0 10px;font-size:21px;border-top:1px solid var(--line);padding-top:22px}h3{margin:26px 0 6px;font-size:17px}
+.verdict{background:#1d2228;border-left:4px solid var(--acc);padding:14px 18px;border-radius:6px;margin:14px 0}
+code{background:#20252c;padding:1px 5px;border-radius:4px;font-size:13px}pre{background:#0c0e10;border:1px solid var(--line);padding:12px;border-radius:6px;overflow:auto;font-size:13px}
+table.t{border-collapse:collapse;width:100%;font-size:13.5px;margin:8px 0}table.t th,table.t td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}table.t th{color:var(--mut);font-weight:600}
+.rec{display:inline-block;background:var(--acc);color:#111;font-weight:700;font-size:11px;padding:1px 7px;border-radius:9px;margin-left:6px;vertical-align:2px}
+.mut{color:var(--mut)}.red{color:var(--r)}ul{padding-left:20px}li{margin:3px 0}
+.prop{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin:14px 0}
+.prop h3{margin-top:0}.pc{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.pc{grid-template-columns:1fr}}
+/* mocks */
+.mock{display:flex;height:330px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#0d0f12;font-size:12px;margin:10px 0;position:relative}
+.rail{width:48px;background:#15181c;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:4px;transition:width .2s}
+.rail .ri{width:36px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:6px;color:var(--mut);font-size:15px;white-space:nowrap;overflow:hidden;position:relative}
+.rail .ri span{display:none;font-size:12px;margin-left:8px}.rail .ri.on{background:#262b33;color:var(--fg)}.rail .sp{flex:1}
+.rail:hover{width:160px;align-items:stretch;padding:8px}.rail:hover .ri{width:auto;justify-content:flex-start;padding:0 8px}.rail:hover .ri span{display:inline}
+.runs{width:230px;border-right:1px solid var(--line);padding:8px;overflow:hidden}.srch{background:#1b1f25;border:1px solid var(--line);border-radius:5px;padding:5px 7px;color:var(--mut);margin-bottom:6px;white-space:nowrap;overflow:hidden}
+.facets{color:var(--mut);font-size:11px;margin-bottom:6px}.run{padding:5px 6px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.run em{color:var(--mut);font-style:normal;font-size:11px;display:block;margin-left:14px}.run.sel{background:#1f2630}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}.dot.g{background:var(--g)}.dot.b{background:var(--b)}.dot.r{background:var(--r)}.dot.y{background:var(--y)}
+.main{flex:1;padding:10px;display:flex;flex-direction:column;min-width:0}.main.full{width:100%}.crumb{color:var(--mut);margin-bottom:8px}
+.pill{background:#2a3a2a;color:var(--g);border-radius:8px;padding:0 6px;margin-left:6px;font-size:11px}.pill.b{background:#1e2f40;color:var(--b)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:8px;flex:1}.pane{border:1px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-direction:column;justify-content:space-between;color:var(--mut);min-height:0}
+.pane svg{width:100%;flex:1}.pane.arm{grid-row:span 2;align-items:center;justify-content:center;font-size:28px}.pane.wide2{grid-column:span 2}
+.lg{fill:none;stroke:var(--g);stroke-width:2}.lb{fill:none;stroke:var(--b);stroke-width:2;stroke-dasharray:4 3}.lr{fill:none;stroke:var(--r);stroke-width:2}
+.topbar{display:flex;gap:12px;align-items:center;margin-bottom:8px}.topbar .srch{flex:1;margin:0}.btn{background:var(--acc);color:#111;padding:3px 10px;border-radius:5px;font-weight:600}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.chip{border:1px solid var(--line);border-radius:12px;padding:2px 9px;color:var(--mut)}.chip.on{border-color:var(--acc);color:var(--fg)}
+.tbl{width:100%;border-collapse:collapse}.tbl th,.tbl td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.tbl th{color:var(--mut);font-weight:500}.tbl tr.sel td{background:#1a2129}
+.menu{position:absolute;right:14px;top:40px;background:#1d2127;border:1px solid var(--line);border-radius:6px;padding:6px 10px;box-shadow:0 6px 20px #0008;color:var(--mut)}.menu div{color:var(--fg);padding:3px 0}
+.dim{background:repeating-linear-gradient(0deg,#0d0f12,#0d0f12 18px,#111419 18px,#111419 19px);align-items:center;justify-content:center}
+.palette{width:560px;max-width:94%;background:#1a1d22;border:1px solid #39404a;border-radius:10px;box-shadow:0 10px 40px #000a;padding:8px}
+.pin{font-size:14px;padding:8px;border-bottom:1px solid var(--line)}.cursor{color:var(--acc)}.grp{color:var(--mut);font-size:10px;letter-spacing:.08em;margin:8px 6px 2px}
+.opt{padding:5px 8px;border-radius:5px}.opt em{color:var(--mut);font-style:normal}.opt.on{background:#262c35}.opt kbd{float:right;color:var(--mut)}.opt.in{padding-left:22px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;flex:1}.card{border:1px solid var(--line);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:4px;background:#13161a}.card.wide{grid-column:span 4}
+.card big{font-size:26px;font-weight:700}.bars{display:flex;gap:4px;align-items:flex-end;height:34px}.bars i{flex:1;background:var(--b);border-radius:2px}
+.heat{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;height:40px}.heat i{border-radius:2px}.h0{background:#2a2f36}.h1{background:#2d4a63}.h2{background:#3a77a8}.h3{background:#5aa9e6}
+.stack{display:flex;height:22px;border-radius:4px;overflow:hidden;font-size:11px}.stack i{display:flex;align-items:center;padding-left:6px;font-style:normal;color:#111;white-space:nowrap;overflow:hidden}
+.s1{background:var(--y)}.s2{background:var(--g)}.s3{background:var(--b)}.s4{background:#2a2f36;color:var(--mut)!important}
+.rrpanel{width:220px;background:#15181c;border-right:1px solid var(--line);padding:8px}.tl{height:10px;background:#20252c;border-radius:5px;position:relative}.tl i{position:absolute;left:40%;top:-3px;width:2px;height:16px;background:var(--acc)}
+@media(max-width:700px){.mock{height:auto;flex-wrap:wrap}.runs,.rrpanel{width:100%}.cards{grid-template-columns:1fr 1fr}.card.wide{grid-column:span 2}.menu{position:static}}
+</style></head><body><div class="wrap">
+<h1>Robot Dashboard: one door to all run data</h1>
+<div class="mut">2026-11-30 · Claude Code (Opus 5.5) · answers Daily Note Nov 30, “robot_dashboard almost?” · proposals only, nothing built yet</div>
+
+<div class="verdict"><b>Verdict.</b> Yes. Every view you named takes the same input: <b>a selection of runs</b>. So it belongs behind one entry point with a side rail.
+<ul>
+<li><b>What blocks it is the data, not the viewer.</b> Today a “run” is saved in <b>~7 formats by ~10 writers</b>, with no shared run id and no catalog.</li>
+<li><b>Recorder (recommended: R2).</b> One call, <code>record(deployment=…, kind=…)</code>, writes one <b>MCAP + <code>run.json</code></b> per run into <b>one root folder</b>. Tags do the sorting that folders used to do. Retention (auto-clear dev runs, keep calibration runs) and offload are both rules on those tags.</li>
+<li><b>Dashboard (recommended: D1 + D3 + D4 home).</b> A <b>left icon rail</b> (Shopify / VS Code style, labels on hover). Beside it a <b>run list</b> you filter by tags. The chosen view draws the selected runs. Ctrl+K jumps anywhere, and the rail's Home item is the overview.</li>
+</ul></div>
+
+<h2>1 · What we do today to save run data</h2>
+<p>Inventory from a read-only sweep of bam_ws, data_recorder, traj_compare, sim2real, like_keras, robot_msgs and the agents, 2026-11-30:</p>
+<table class="t">
+<tr><th>Writer</th><th>Format</th><th>Where it lands</th><th>Tags / metadata</th></tr>
+<tr><td><b>data_recorder</b> service (always on)</td><td><code>.rrd</code>, schema <code>data-recorder/1</code></td><td><code>/archive/datasets/bam_rig/recorder/</code>: fault dumps (last 300 s + 5 s) and a 2 Hz hourly low-rate log</td><td><code>domain</code> (real / kin / mujoco / twin), <code>dumps/index.jsonl</code></td></tr>
+<tr><td>traj_integration_tests <code>RunTrace</code></td><td>npz + json (<code>runtrace-v1</code>)</td><td><code>…/out/</code> (5.3 GB); twin replays in <code>bam_rig/runs/&lt;deployment&gt;__twin-V__date/</code></td><td>environment, replay_of, twin_version</td></tr>
+<tr><td>bam_rack_twin hardware runs</td><td>npz + json (different schema) + robot_msgs JointTrajectory</td><td><code>bam_rig/rack_&lt;date&gt;/&lt;routine&gt;/</code> (25 date folders)</td><td>“recorder: bam_rack_twin.hardware v”</td></tr>
+<tr><td>sim2real calibration Ledger</td><td>events.jsonl + json</td><td><code>~/.local/share/sim2real/calibrations</code></td><td>twin id</td></tr>
+<tr><td>like_keras <code>dep.record()</code></td><td><b>MCAP</b> (Arrow messages)</td><td>one file so far: <code>rack_2026-11-28/lk_pendulum_always_on/core.mcap</code></td><td>—</td></tr>
+<tr><td>robot_msgs <code>msg.save()</code> / <code>write_bag</code></td><td>json / npz / ROS bag</td><td>wherever the caller says</td><td>—; <code>compare.Run</code> has <b>no disk format</b></td></tr>
+<tr><td>grasp_bench, robot_bt, bam_sim, scenario-db, black-box agents, robot_activity</td><td>JSONL ledgers, bb-run/1 json, npz, rrd</td><td>their own folders</td><td>their own</td></tr>
+</table>
+<ul>
+<li><b>Indexes that exist:</b> deployment records (<code>deployment.json</code>, <code>bam-deployment/1</code>, with <code>sources[]</code> globs), the bam_deployments cache (runtrace only), and data_recorder's replay-link index (1,602 <code>.rrd</code> only). <b>None of these spans everything.</b></li>
+<li><b>Readers:</b> traj_compare (dataset / coverage / runs workbench), sim2real deployments workbench, robot_dashboards' composed Rerun viewers, about 20 W&amp;B trackers. Each one reparses its own formats.</li>
+<li><b>Gaps:</b> no shared run id; no git sha or <code>kind</code> tag in a shared way; scripts and sims become <code>.rrd</code> only through an import step; nothing gets offloaded; <code>/</code> (NVMe) is 86 % full while <code>/archive</code> has 8.8 TB free.</li>
+</ul>
+
+<h2>2 · Five proposals for a standard data recorder</h2>
+<p>All five share the same front door, which is the part you asked for: <i>“just give it the data and it deals with everything else.”</i></p>
+<pre>from data_recorder import record                      # one door, scripts and the wired system alike
+
+with record(deployment="pendulum_can11", kind="dev", backend="real") as run:   # kind: dev | calibration | evidence | …
+    for t, state in robot.stream():
+        run.log(t, state)                             # any robot_msgs message; the type picks the channel
+    run.event("fault", code=33)
+# the recorder picks the run id, file name, shards, git sha, host, robot, deployment; writes run.json; registers it in the catalog</pre>
+<ul>
+<li>When <b>wired into the system</b>, it is the same <code>record()</code> as a like_keras component on a port. When <b>scripting</b>, you call it by hand.</li>
+<li>The ring buffer stays: the always-on recorder's dump is just a <code>record()</code> with <code>kind="fault"</code>.</li>
+</ul>
+
+<div class="prop"><h3>R1 · Rerun-native: <code>.rrd</code> is the run</h3>
+<div class="pc"><div><ul><li>Extend what runs today: <code>Recorder.to_file</code> becomes <code>record()</code>, and tags go in as Rerun recording properties.</li><li>The catalog is the open-source <code>rerun server</code> (0.32, May 2026). Datasets = deployments, segments = runs, loaded on demand, larger than RAM.</li><li>The PyTorch dataloader reads straight from the catalog.</li></ul></div>
+<div><ul><li>+ Zero conversion; 1,602 rrd already exist; the dashboard is mostly Rerun.</li><li>− <code>.rrd</code> needs a viewer at least as new as the SDK that wrote it, so it is a weak archive format. Rerun-only.</li></ul></div></div></div>
+
+<div class="prop"><h3>R2 · MCAP + <code>run.json</code> per run, catalog rebuilt from disk <span class="rec">RECOMMENDED</span></h3>
+<div class="pc"><div><ul><li>One run = one folder: <code>&lt;root&gt;/&lt;yyyy-mm-dd&gt;/&lt;run-id&gt;/run.mcap</code> (auto-split at ~2 GB) + <code>run.json</code> (tags, git sha, robot, deployment, backend, kind, retention) + videos.</li><li>Tags are also MCAP metadata records, so the file describes itself. Schemas are robot_msgs types; like_keras already writes MCAP.</li><li>The catalog is a SQLite/DuckDB index <b>rebuilt by scanning <code>run.json</code></b> (disposable). <code>rerun server</code> can serve it for viewing; Rerun opens MCAP directly.</li></ul></div>
+<div><ul><li>+ Stable, open, indexed format; Rerun, Foxglove and Lichtblick all open it; it matches the decision you already made this morning (“Kept data in MCAP, <code>.rrd</code> only for live viewing”).</li><li>+ ReductStore (R3) slots in later without changing the files.</li><li>− Importers for the old npz/json runs are needed (data_recorder already has three).</li></ul></div></div></div>
+
+<div class="prop"><h3>R3 · ReductStore as the store: buckets are literally buckets</h3>
+<div class="pc"><div><ul><li><code>record()</code> writes labelled records into a ReductStore bucket. Labels: deployment, kind, robot, backend.</li><li>A per-bucket FIFO quota is the retention (dev bucket, 200 GB, oldest first). Label-conditional replication is the offload (calibration and evidence go offsite, dev stays).</li><li>That is your “folders → buckets that we track storage in and move remotely”, off the shelf (Apache-2.0 core).</li></ul></div>
+<div><ul><li>+ Retention, quota and offload are config, not code. It is built for edge sites.</li><li>− One more service. Records are blobs, so viewing needs an export to MCAP or rrd. Overkill while there is one machine. Right at the first remote site.</li></ul></div></div></div>
+
+<div class="prop"><h3>R4 · LeRobot v3 dataset: training-ready from day one</h3>
+<div class="pc"><div><ul><li>Runs are episodes. Parquet for state and action, MP4 per camera, <code>meta/info.json</code> for the schema. Size-bounded shards (100 MB parquet / 200 MB video) rotate automatically.</li><li>Push to the HF hub; Rerun imports LeRobot v3 natively.</li></ul></div>
+<div><ul><li>+ Free sharding and normalisation stats, and the training ecosystem reads it.</li><li>− It is fixed-fps frames: multi-rate CAN, events, faults and calibration do not fit. Better as an <b>export</b> from R2 than as the recorder.</li></ul></div></div></div>
+
+<div class="prop"><h3>R5 · Parquet lake + DuckDB: every run is a row you can query</h3>
+<div class="pc"><div><ul><li>Each stream is Arrow → Parquet, hive-partitioned <code>kind=dev/deployment=…/date=…/</code>. The like_keras Arrow messages map 1:1.</li><li>Coverage, comparison and leaderboards become SQL across all runs (“RMS error by speed, last 7 days, real only”).</li></ul></div>
+<div><ul><li>+ The best analytics; the same files work locally or on S3.</li><li>− No stock viewer opens it. Playback still needs MCAP or rrd. A good <b>derived layer</b> over R2 (DuckDB reads MCAP-derived parquet), not the primary.</li></ul></div></div></div>
+
+<h3>Folders vs tags: your instinct is right</h3>
+<ul>
+<li><b>One root, sorted by tags.</b> <code>/archive/runs/</code>, on the ZFS drive (bulk data per drive roles; NVMe is 86 % full). Extra roots are allowed (<code>roots=[…]</code> in one config), but every writer defaults to the one.</li>
+<li><b>The <code>kind</code> tag decides handling, not the folder:</b>
+<table class="t"><tr><th>kind</th><th>retention</th><th>offload</th></tr>
+<tr><td>dev</td><td>auto-clear after 14 days unless pinned (<code>run.keep()</code>, or “Keep” in the dashboard turns it into evidence)</td><td>none</td></tr>
+<tr><td>fault (ring-buffer dumps)</td><td>90 days</td><td>offsite</td></tr>
+<tr><td>evidence (a gate or report cited it)</td><td>forever</td><td>offsite</td></tr>
+<tr><td>calibration</td><td>forever, versioned with the twin</td><td>offsite</td></tr></table></li>
+<li><b>The sweeper is storage-monitor</b> (“THE cleanup tool”): it gains a retention rule over <code>run.json</code>, not a new tool. Offload uses rclone or restic to B2/Wasabi now, then ReductStore replication later.</li>
+</ul>
+
+<h3>Stock part per element (R2)</h3>
+<table class="t"><tr><th>Element</th><th>Stock part</th><th>What we write</th></tr>
+<tr><td>File format</td><td>MCAP (<code>mcap</code> python lib)</td><td>robot_msgs → MCAP schema mapping (like_keras has one)</td></tr>
+<tr><td>Live view / playback</td><td>Rerun 0.40+ opening MCAP; ring buffer stays <code>.rrd</code></td><td>—</td></tr>
+<tr><td>Catalog</td><td>SQLite/DuckDB; <code>rerun server</code> for serving</td><td>a ~100-line scanner of <code>run.json</code></td></tr>
+<tr><td>Retention</td><td>storage-monitor rule</td><td>kind → days table</td></tr>
+<tr><td>Offload</td><td>rclone / restic → ReductStore later</td><td>which kinds leave</td></tr>
+<tr><td>Training export</td><td>LeRobot v3 writer</td><td>an export command</td></tr>
+<tr><td>Run type</td><td>robot_msgs <code>compare.Run</code></td><td>its missing <code>load(run_dir)</code></td></tr></table>
+<h2>3 · Is the input to all of them the same?</h2>
+<p><b>Yes: a selection of runs from the catalog.</b> What changes from view to view is how many runs it takes and how it groups them. Each view declares that, and the shell does the rest.</p>
+<table class="t"><tr><th>View (exists today)</th><th>Takes</th><th>Grouped by</th><th>Stock renderer</th></tr>
+<tr><td>Robot viewer (composed Rerun)</td><td>1 run × N backends</td><td>backend</td><td>robot_dashboards.robot_viewer → Rerun</td></tr>
+<tr><td>Trajectory comparison</td><td>2+ runs on the same target</td><td>target</td><td>traj_compare dataset/run report</td></tr>
+<tr><td>Trajectory coverage</td><td>a dataset (many runs)</td><td>deployment × joint</td><td>traj_compare coverage workbench</td></tr>
+<tr><td>Model × Dataset</td><td>runs × solutions</td><td>solution, task</td><td>data-ui leaderboard pivot</td></tr>
+<tr><td>Sim ↔ real</td><td>paired runs</td><td>model</td><td>robot_dashboards sim2real_*</td></tr>
+<tr><td>Storage</td><td>everything</td><td>kind, deployment</td><td>data-ui table</td></tr></table>
+<pre>View(key="comparison", label="Trajectory comparison", takes=Runs(min=2, same="target"), open=traj_compare.report)   # one line per view; the rail is generated</pre>
+
+<h2>4 · Five proposals for the Robot Dashboard</h2>
+<p class="mut">Static mocks with plausible data. Hover the rail in D1 to see the Shopify-style labels open.</p>
+
+<div class="prop"><h3>D1 · Side rail + run list + view <span class="rec">RECOMMENDED SHELL</span></h3>
+<p>The VS Code / Shopify pattern you pointed at. The rail picks the <i>view</i>, the list picks the <i>runs</i>, and the main area draws one with the other. The selection stays put when you switch views, so comparing the same two runs in Robot viewer and then Comparison is one click.</p>
+<div class="mock" id="m1">
+  <div class="rail">
+    <div class="ri on" title="Runs">▤<span>Runs</span></div>
+    <div class="ri" title="Robot viewer">◎<span>Robot viewer</span></div>
+    <div class="ri" title="Coverage">⁙<span>Coverage</span></div>
+    <div class="ri" title="Comparison">⟋<span>Comparison</span></div>
+    <div class="ri" title="Model × Dataset">▦<span>Model × Dataset</span></div>
+    <div class="ri" title="Sim ↔ real">⇄<span>Sim ↔ real</span></div>
+    <div class="ri sp"></div>
+    <div class="ri" title="Storage">⛁<span>Storage</span></div>
+  </div>
+  <div class="runs">
+    <div class="srch">⌕ deployment:pendulum_can11 kind:dev</div>
+    <div class="facets"><b>kind</b> dev 412 · calibration 9 · evidence 37</div>
+    <div class="run sel"><i class="dot g"></i>real-play sine_07 <em>11:42 · real</em></div>
+    <div class="run sel"><i class="dot b"></i>real-play sine_07 <em>11:41 · mujoco</em></div>
+    <div class="run"><i class="dot g"></i>pid hold +45° <em>11:20 · real</em></div>
+    <div class="run"><i class="dot r"></i>suite #23 chirp <em>10:58 · real · FAULT</em></div>
+    <div class="run"><i class="dot g"></i>jerk ladder r7 <em>10:31 · real</em></div>
+    <div class="run"><i class="dot y"></i>warm-up cold <em>09:02 · real</em></div>
+  </div>
+  <div class="main">
+    <div class="crumb">Robot viewer · 2 runs selected <span class="pill">real</span><span class="pill b">mujoco</span></div>
+    <div class="grid2">
+      <div class="pane arm">⟟ URDF · two ghosts</div>
+      <div class="pane"><svg viewBox="0 0 200 70"><path d="M0 40 C30 5 60 70 100 35 S170 10 200 40" class="lg"/><path d="M0 42 C30 9 60 66 100 37 S170 14 200 43" class="lb"/></svg><small>link angle (°)</small></div>
+      <div class="pane"><svg viewBox="0 0 200 70"><path d="M0 60 L40 55 L80 30 L120 50 L160 20 L200 45" class="lg"/></svg><small>effort (N·m)</small></div>
+      <div class="pane"><svg viewBox="0 0 200 70"><path d="M0 65 L50 62 L100 50 L120 20 L150 58 L200 60" class="lr"/></svg><small>tracking error (°)</small></div>
+    </div>
+  </div>
+</div>
+<ul><li>+ It answers “all of it, one place” directly, and it is the layout you already know from the Vibe Tracks dropdown, turned sideways.</li><li>− Three columns are tight on a laptop. The run list folds away (a draggable, remembered width, per your resizable-panels rule).</li></ul></div>
+
+<div class="prop"><h3>D2 · Runs table first, views are verbs</h3>
+<p>The W&amp;B project page or Foxglove “Recordings” pattern: home is a data-ui table of every run with tag facets and the metric columns. You select rows, then choose <i>Open in…</i>.</p>
+<div class="mock" id="m2">
+  <div class="main full">
+    <div class="topbar"><b>Runs</b><span class="srch in">⌕ filter…</span><span class="btn">Open in ▾</span></div>
+    <div class="chips"><span class="chip on">deployment: pendulum_can11 ×</span><span class="chip">robot ▾</span><span class="chip">kind ▾</span><span class="chip">backend ▾</span><span class="chip">last 7 d ▾</span></div>
+    <table class="tbl">
+      <tr><th></th><th>when</th><th>run</th><th>deployment</th><th>kind</th><th>backends</th><th>RMS err</th><th>FF share</th><th>size</th></tr>
+      <tr class="sel"><td>☑</td><td>11:42</td><td>real-play sine_07</td><td>pendulum_can11</td><td>dev</td><td>real · mujoco</td><td>0.31°</td><td>0.84</td><td>38 MB</td></tr>
+      <tr class="sel"><td>☑</td><td>11:20</td><td>pid hold +45°</td><td>pendulum_can11</td><td>dev</td><td>real</td><td>0.02°</td><td>0.91</td><td>4 MB</td></tr>
+      <tr><td>☐</td><td>10:58</td><td>suite #23 chirp</td><td>pendulum_can11</td><td>evidence</td><td>real · twin</td><td class="red">FAULT</td><td>—</td><td>51 MB</td></tr>
+      <tr><td>☐</td><td>10:31</td><td>jerk ladder r7</td><td>pendulum_can11</td><td>dev</td><td>real</td><td>0.44°</td><td>0.78</td><td>12 MB</td></tr>
+      <tr><td>☐</td><td>Nov 29</td><td>hand-eye capture</td><td>fivebar_cell</td><td>calibration</td><td>real</td><td>—</td><td>—</td><td>220 MB</td></tr>
+    </table>
+    <div class="menu">Open 2 runs in…<div>◎ Robot viewer</div><div>⟋ Trajectory comparison</div><div>⁙ Coverage</div><div>▦ Model × Dataset</div></div>
+  </div>
+</div>
+<ul><li>+ Best for “find the run”: sorting and filtering by deployment / kind / RMS error is the whole screen.</li><li>− Views feel second-class, with a click to get in and a click to get out. Best folded into D1 as its Runs view (it is the D1 list, full width).</li></ul></div>
+
+<div class="prop"><h3>D3 · Ctrl+K first</h3>
+<p>The Raycast / Linear pattern: one search box that understands tags and view names. <code>compare pendulum sine_07 real vs mujoco ↵</code> opens the comparison. Actions (Keep, Export to LeRobot) live there too.</p>
+<div class="mock" id="m3">
+  <div class="main full dim">
+    <div class="palette">
+      <div class="pin">⌕ <b>compare</b> pendulum sine_07 real vs mujoco<span class="cursor">|</span></div>
+      <div class="grp">VIEWS</div>
+      <div class="opt on">⟋ Trajectory comparison <em>— sine_07 · real ↔ mujoco · 2 runs</em><kbd>↵</kbd></div>
+      <div class="opt">◎ Robot viewer <em>— same 2 runs overlaid</em></div>
+      <div class="grp">RUNS</div>
+      <div class="opt">real-play sine_07 <em>pendulum_can11 · 11:42 · dev</em></div>
+      <div class="opt">real-play sine_07 <em>pendulum_can11 · Nov 29 · evidence</em></div>
+      <div class="grp">ACTIONS</div>
+      <div class="opt">⛁ Keep these runs (move dev → evidence)</div>
+    </div>
+  </div>
+</div>
+<ul><li>+ It is the fastest route once you know what you want, and an agent can drive it (same query string → same page: human/AI parity).</li><li>− You can't discover anything from an empty box. It's a layer on D1, not a shell of its own.</li></ul></div>
+
+<div class="prop"><h3>D4 · Overview cockpit (Home)</h3>
+<p>The Grafana-home pattern. One calm page answers “what did the robots do today?”: run counts by deployment, faults, the sim↔real trend against its gate, coverage gaps and storage per kind. Each card drills into its view with the matching runs already selected.</p>
+<div class="mock" id="m4">
+  <div class="main full">
+    <div class="topbar"><b>Today</b><span class="mut">all robots · Nov 30</span></div>
+    <div class="cards">
+      <div class="card"><small>Runs today</small><big>146</big><div class="bars"><i style="height:60%"></i><i style="height:30%"></i><i style="height:90%"></i><i style="height:20%"></i></div><small class="mut">pendulum · fivebar · ur5e sim · hyperspectral</small></div>
+      <div class="card"><small>Faults</small><big class="red">3</big><small>suite #23 chirp · 10:58<br>fivebar homing · 08:12<br>ur5e sim collision · 07:40</small></div>
+      <div class="card"><small>Sim ↔ real (pendulum)</small><big>±14 %</big><svg viewBox="0 0 120 30"><path d="M0 25 L20 22 L40 24 L60 15 L80 12 L100 9 L120 8" class="lg"/></svg><small class="mut">gate ±20 % · 7-day trend</small></div>
+      <div class="card"><small>Coverage (ruler suite)</small><div class="heat"><i class="h3"></i><i class="h2"></i><i class="h1"></i><i class="h0"></i><i class="h2"></i><i class="h3"></i><i class="h3"></i><i class="h1"></i><i class="h0"></i><i class="h0"></i><i class="h1"></i><i class="h2"></i></div><small class="mut">gaps near ±135°, &gt;80 % jerk</small></div>
+      <div class="card wide"><small>Storage — /archive/runs</small><div class="stack"><i class="s1" style="width:58%">dev 41 GB · auto-clear 14 d</i><i class="s2" style="width:22%">evidence 16 GB</i><i class="s3" style="width:12%">calib 8 GB</i><i class="s4" style="width:8%">free</i></div><small class="mut">→ offsite: evidence + calibration only</small></div>
+    </div>
+  </div>
+</div>
+<ul><li>+ It gives you the “I can always check it out” glance, and the storage breakdown by type that you asked for.</li><li>− On its own it only summarises. It is the rail's Home item.</li></ul></div>
+
+<div class="prop"><h3>D5 · Rerun-native: no app of our own</h3>
+<p><code>rerun server</code>'s catalog is the run list (datasets = deployments, segments = runs). Each view is a saved blueprint, and a 20-line launcher opens the right one.</p>
+<div class="mock" id="m5">
+  <div class="rrpanel">
+    <div class="grp">CATALOG · rerun server</div>
+    <div class="opt">▾ pendulum_can11 <em>dataset</em></div>
+    <div class="opt in on">sine_07 · real</div>
+    <div class="opt in">sine_07 · mujoco</div>
+    <div class="opt in">pid hold +45°</div>
+    <div class="opt">▸ fivebar_cell</div>
+    <div class="opt">▸ ur5e_sim</div>
+    <div class="grp">BLUEPRINTS</div>
+    <div class="opt on">Robot viewer</div><div class="opt">Comparison</div><div class="opt">Coverage</div>
+  </div>
+  <div class="main">
+    <div class="crumb">Rerun Viewer 0.32 · blueprint “Robot viewer”</div>
+    <div class="grid2">
+      <div class="pane arm">⟟ 3D</div>
+      <div class="pane"><svg viewBox="0 0 200 70"><path d="M0 40 C30 5 60 70 100 35 S170 10 200 40" class="lg"/></svg><small>/joints/revolute_1</small></div>
+      <div class="pane wide2"><div class="tl"><i></i></div><small>timeline · t</small></div>
+    </div>
+  </div>
+</div>
+<ul><li>+ The least code; very stock.</li><li>− Only Rerun views fit. traj_compare's HTML reports, the data-ui leaderboard and storage don't, and there's no tag filtering beyond what Rerun's catalog UI offers. Keep it as the <b>renderer</b> inside D1, not the shell.</li></ul></div>
+
+<h3>The pick: D1 shell, D4 as Home, D3 on Ctrl+K, D2 as the Runs view, Rerun (D5) embedded for 3D and time series</h3>
+<ul>
+<li><b>Home:</b> the overview cockpit. <b>Runs:</b> the full-width table. Then <b>one rail item per view</b>, generated from the <code>View(...)</code> list, and Storage at the bottom.</li>
+<li><b>Stock parts:</b> data-ui for the run list and tables; <code>@rerun-io/web-viewer</code> embedded for rrd/MCAP; traj_compare pages as they are; stable_preview_switcher for Stable/Preview. What we write: the shell and the catalog query.</li>
+<li><b>Home repo:</b> <code>robot_dashboards</code> (it already owns the use-case views and has “static HTML / other viewers” on its roadmap), as <code>robot-dashboard serve --root /archive/runs</code>.</li>
+</ul>
+
+<h2>5 · Decided for you, next, needs you</h2>
+<ul>
+<li><b>Decided (reversible):</b> R2 (MCAP + run.json) over R1/R3–R5. One root, <code>/archive/runs</code>. The <code>kind</code> tag drives retention (dev 14 d). The D1 shell lives in robot_dashboards. Undo: this is a proposal; nothing is written into code yet.</li>
+<li><b>Next, in order:</b>
+<ol>
+<li><code>record()</code> + <code>run.json</code> + the catalog scanner in data_recorder (a contract change, so it lands alone first: a barrier).</li>
+<li><code>compare.Run.load(run_dir)</code> in robot_msgs.</li>
+<li>Importers that turn runtrace-v1 and rack npz into run folders (a backfill).</li>
+<li>The D1 shell with Home + Runs + Robot viewer.</li>
+<li>Comparison / coverage / leaderboard moved behind the rail.</li>
+<li>The retention rule in storage-monitor.</li>
+</ol></li>
+<li><b>Needs you:</b> only the dev auto-clear window (default <b>14 days</b>, since it deletes data) and whether offsite starts now on B2 (money) or waits for ReductStore at the first site (default: <b>wait</b>).</li>
+<li><b>Deliberately not done:</b> no code. You asked for proposals, and step 1 changes a frozen contract that others import.</li>
+</ul>
+<p class="mut">Sources: Rerun 0.32 catalog / <code>rerun server</code> (<a href="https://rerun.io/docs/concepts/query-and-transform/catalog-object-model">rerun.io</a>, <a href="https://ref.rerun.io/docs/python/main/catalog/">ref.rerun.io</a>); MCAP metadata &amp; indexed search (<a href="https://mcap.dev/spec">mcap.dev/spec</a>, <a href="https://foxglove.dev/blog/announcing-mcap-metadata-and-attachments-support">Foxglove blog</a>, <a href="https://docs.foxglove.dev/changelog/foxglove/v2.38.0">Foxglove 2.38</a>); LeRobot v3 (<a href="https://huggingface.co/docs/lerobot/lerobot-dataset-v3">HF docs</a>); vault: <i>The Outside View — Data Flow… (2026-11-30)</i>, <i>MOC - Run Data (Nov 17)</i>, <i>MOC - Data Recorder (Nov 13)</i>, <i>Stock Robot Viewers and Dashboards — Prior Art (2026-11-24)</i>.</p>
+</div></body></html>
