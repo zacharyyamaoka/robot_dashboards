@@ -1,0 +1,761 @@
+{
+ "schemaVersion": 3,
+ "title": "Five ways to navigate a robot viewer whose pages follow the hardware tree",
+ "kicker": "Babble round 2 · 2026-11-29 · robot_dashboards",
+ "brief": "Every level of the hardware tree (a part, an arm, a station, the cell) has ONE full page decided by its type, with its data streams, status, diagnostics, event stream, logs and settings; launchable at any level; navigable both by part type → part and by the tree. A 22-part cell tests 'too many tabs'.",
+ "count": 5,
+ "boundary": "Real Rerun 0.40 .rrd files with blueprints, driven headlessly in the stock web viewer. REAL: pendulum_station (like_keras hw_parts station: MuJoCo twin servo + D435 twin, every port recorded) and the E001/E002 servo page. SYNTHETIC: the two UR5e arms (round 1's sample on the real bam_ruckig trajectory, the 2.6 s elbow fault), grippers, belt, encoder, overhead and hyperspectral cameras; their settings and utilities are robot_models Ideal parts' real answers.",
+ "invariants": [
+  "The same per-type pages and the same data in all five (V4 splits it into one recording per level)",
+  "22 parts under 6 inner nodes: 2 UR5e arms (6 servos, gripper, wrist camera each), the real pendulum station, infeed belt + encoder, overhead + hyperspectral cameras",
+  "Stills 1440×900, dark, playhead at the end unless a click says otherwise",
+  "Read-only; nothing opens a bus"
+ ],
+ "axes": [
+  {
+   "name": "How you move between pages",
+   "values": [
+    "tabs: type, then part (V1)",
+    "tabs: the tree, one row per level (V2)",
+    "a Contents page + both tab trees (V3)",
+    "Contents links + Sources panel, no tabs (V4)",
+    "one flat strip in tree order (V5)"
+   ]
+  },
+  {
+   "name": "Where a type's page is declared",
+   "values": [
+    "robot_dashboards PAGES[Contract.key] (V1, V2, V3)",
+    "a Rerun application per type (V4)",
+    "ViewSpec data beside the Contract (V5)"
+   ]
+  },
+  {
+   "name": "What 'too many tabs' becomes",
+   "values": [
+    "a scrolling shelf (V1)",
+    "depth (V2)",
+    "a doubled tree (V3)",
+    "a grouped list (V4)",
+    "a scrolling strip (V5)"
+   ]
+  }
+ ],
+ "requirements": [
+  {
+   "id": "fr1",
+   "name": "Both navigations: type → part, and the tree",
+   "weight": 25,
+   "why": "Zach: 'two primary ways we support to navigate: 1 is group by part type and then the specific part; the other is a tree'.",
+   "passCondition": "From the cell, any part is reachable both by its type and by its tree path, in a few clicks.",
+   "anchors": {
+    "1": "one order only, by scrolling",
+    "3": "one order native, the other implied",
+    "5": "both orders native and clickable"
+   }
+  },
+  {
+   "id": "fr2",
+   "name": "Full visibility on every page",
+   "weight": 10,
+   "why": "'show me like the logs, its config, the status, the diagnostics, its like event stream'.",
+   "passCondition": "Streams, status, diagnostics, events, logs, settings and identity on the level's own page.",
+   "anchors": {
+    "1": "streams only",
+    "3": "some channels, or on another page",
+    "5": "all on the page, legible"
+   }
+  },
+  {
+   "id": "fr3",
+   "name": "Same page at any level, alone or inside",
+   "weight": 20,
+   "why": "'launch the viewer on any single level ... it will launch the standard viewer for that type'.",
+   "passCondition": "Opening a servo, an arm or the cell alone gives the same page as reaching it inside the cell.",
+   "anchors": {
+    "1": "a different layout alone",
+    "3": "same views, different framing",
+    "5": "identical, by construction"
+   }
+  },
+  {
+   "id": "fr4",
+   "name": "Survives too many tabs (22 parts)",
+   "weight": 20,
+   "why": "'what if I have too many tabs though?'",
+   "passCondition": "A 22-part cell stays navigable without hunting along one strip.",
+   "anchors": {
+    "1": "one strip, overflows",
+    "3": "overflows in one place",
+    "5": "never more than a few per row"
+   }
+  },
+  {
+   "id": "fr5",
+   "name": "Each type's page declared once, keyed by its robot_models Contract",
+   "weight": 15,
+   "why": "'this is tied to robot models I think? ... each robot model will have a standard viewer for itself'; robot_models must stay viewer-free.",
+   "passCondition": "One declaration per Contract key; robot_models' import-direction ruler still green.",
+   "anchors": {
+    "1": "per robot",
+    "3": "per type, ad hoc",
+    "5": "one per Contract key, enforced by structure"
+   }
+  },
+  {
+   "id": "fr6",
+   "name": "Only what Rerun 0.40 really does",
+   "weight": 10,
+   "why": "No invented features; it has to work when Zach opens it.",
+   "passCondition": "Every navigation step measured in the stock viewer; nothing that misleads a click.",
+   "anchors": {
+    "1": "relies on behaviour Rerun lacks",
+    "3": "works with caveats a user will hit",
+    "5": "plain, measured, no caveats"
+   }
+  }
+ ],
+ "variants": [
+  {
+   "id": "v1",
+   "name": "Type shelves",
+   "thesis": "The top tab row is the part types (Cell · Arms · Stations · Groups · Servos (13) · Cameras (5) · Grippers · Conveyors · Encoders); each shelf is a tab row of its parts; every tab is a full page.",
+   "accent": "#4c8dff",
+   "bestWhen": "You think 'show me the cameras', then pick one: Zach's V1 grouping, two clicks to any part.",
+   "losesWhen": "You want to walk the tree (right_arm, then its elbow): an arm is only an 'Arms' tab, its parts live on other shelves.",
+   "decisions": [
+    {
+     "label": "Navigation",
+     "value": "nested Tabs: type, then part (V1 of round 1)"
+    },
+    {
+     "label": "Too many tabs",
+     "value": "two rows; the busiest (Servos, 13) scrolls with Rerun's ◂ ▸"
+    },
+    {
+     "label": "Page declared",
+     "value": "robot_dashboards PAGES[Contract.key] (a function per type)"
+    }
+   ],
+   "keepParts": [
+    "type shelf row with counts",
+    "PAGES keyed by Contract.key",
+    "part (arm) tab titles"
+   ],
+   "proof": [
+    "Built by build.py into real .rrd files and driven (clicks) in the stock Rerun 0.40 web viewer, headless, by drive.cjs: 0 viewer errors, no panic.",
+    "Same pages and data as the other four; only navigation and where the page is declared differ."
+   ],
+   "previewLabel": "real Rerun stills",
+   "preview": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"rv\"><img class=\"st s1\" src=\"media/robot-viewer-2026-11-29/web/v1-servos-scrolled.webp\" alt=\"Servos (13), scrolled\" loading=\"eager\"><img class=\"st s2\" src=\"media/robot-viewer-2026-11-29/web/v1-link-camera.webp\" alt=\"Cameras › link_camera (real)\" loading=\"eager\"><img class=\"st s3\" src=\"media/robot-viewer-2026-11-29/web/v1-open.webp\" alt=\"Cell shelf\" loading=\"eager\"><div class=\"chips\"><button data-story-to=\"s1\">Servos (13), scrolled</button><button data-story-to=\"s2\">Cameras › link_camera (real)</button><button data-story-to=\"s3\">Cell shelf</button></div></div>",
+   "story": {
+    "title": "Type shelves: three states",
+    "steps": [
+     {
+      "label": "Servos (13), scrolled",
+      "caption": "Top row: the types with counts. Servos' 13 tabs overflow the second row; Rerun's ▸ arrow scrolls it. Every servo page is the same page, its own data.",
+      "state": "s1",
+      "target": "button[data-story-to=\"s1\"]"
+     },
+     {
+      "label": "Cameras › link_camera",
+      "caption": "The REAL D435 twin from like_keras's station: frames, the configure to 4 ms in the event stream, settings as read back, its contract.",
+      "state": "s2",
+      "target": "button[data-story-to=\"s2\"]"
+     },
+     {
+      "label": "Cell shelf",
+      "caption": "The first shelf is the cell's own page: 3D, every servo's tracking error, every part's health, the whole cell's event stream.",
+      "state": "s3",
+      "target": "button[data-story-to=\"s3\"]"
+     }
+    ]
+   },
+   "media": [
+    {
+     "label": "Launch at any level: the same page alone and inside the cell",
+     "caption": "Left: build.py writes only the right elbow's subtree and opens its page. Right: the same page reached inside this proposal's cell viewer. Same views, same paths, same data.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row2\"><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-servo.webp\" alt=\"right_arm › elbow launched alone\"><figcaption>right_arm › elbow launched alone</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/v1-servo-elbow.webp\" alt=\"Servos › elbow · right_arm inside V1\"><figcaption>Servos › elbow · right_arm inside V1</figcaption></figure></div>"
+    },
+    {
+     "label": "The type pages it navigates (identical in all five)",
+     "caption": "One page per type, each launched alone: camera = the REAL D435 twin from like_keras's station; hyperspectral = robot_models' ideal camera; conveyor, gripper synthetic; E001 = the servo page on the real arm and five backends with E002's diagnostics and logs.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row3\"><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-camera.webp\" alt=\"camera/rgbd · link_camera (real twin run)\"><figcaption>camera/rgbd · link_camera (real twin run)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-hyperspectral.webp\" alt=\"camera/hyperspectral · sorting_camera\"><figcaption>camera/hyperspectral · sorting_camera</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-conveyor.webp\" alt=\"conveyor · belt (synthetic)\"><figcaption>conveyor · belt (synthetic)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-gripper.webp\" alt=\"gripper (synthetic)\"><figcaption>gripper (synthetic)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/e001-servo.webp\" alt=\"servo · E001: real arm + 5 backends (real)\"><figcaption>servo · E001: real arm + 5 backends (real)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-arm.webp\" alt=\"arm · right_arm launched alone\"><figcaption>arm · right_arm launched alone</figcaption></figure></div>"
+    },
+    {
+     "label": "How the page is chosen",
+     "caption": "One function per Contract key; the shelves come from by_type(); nothing per robot.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><pre class=\"code\">def page(path: str, node: Node, name: str, root: str | None = None, world: str | None = &quot;auto&quot;) -&gt; rrb.Container:\n    &quot;&quot;&quot;THE page of one level, by its type (the registry every proposal but v5 uses: PAGES below).&quot;&quot;&quot;\n    root = root or ent(path)\n    return PAGES[node.type](root, name, path, node, world)\nPAGES: dict[str, Callable[..., rrb.Container]] = {\n    &quot;servo&quot;: lambda root, name, path, node, world: servo_page(root, name),\n    &quot;camera/rgb&quot;: lambda root, name, path, node, world: camera_page(root, name, &quot;rgb&quot;),\n    &quot;camera/rgbd&quot;: lambda root, name, path, node, world: camera_page(root, name, &quot;rgbd&quot;),\n    &quot;camera/hyperspectral&quot;: lambda root, name, path, node, world: camera_page(root, name, &quot;hyperspectral&quot;),\n    &quot;gripper&quot;: lambda root, name, path, node, world: actuator_page(root, name, [(&quot;width&quot;, &quot;width mm · command ··· state —&quot;), (&quot;force&quot;, &quot;grip force N&quot;)]),\n    &quot;conveyor&quot;: lambda root, name, path, node, world: actuator_page(root, name, [(&quot;speed&quot;, &quot;belt speed m/s · command ··· state —&quot;), (&quot;travel&quot;, &quot;travel m&quot;)]),\n    &quot;encoder&quot;: lambda root, name, path, node, world: actuator_page(root, name, [(&quot;angle&quot;, &quot;drum angle °&quot;)]),\n    **{k: (lambda root, name, path, node, world: group_page(root, name, world_of(path, node) if world == &quot;auto&quot; else world,\n                                                             below(node)))\n       for k in (&quot;arm&quot;, &quot;station&quot;, &quot;group&quot;, &quot;cell&quot;)},\ndef _shelves(tab: str | None = None, sub: str | None = None) -&gt; list[rrb.Container]:\n    out = []\n    for shelf, items in by_type():\n        pages = [page(p, n, short(p) if p else &quot;cell&quot;) for p, n in items]\n        name = &quot;Cell&quot; if shelf == &quot;Cell&quot; else f&quot;{shelf} ({len(pages)})&quot;\n        active = _at(pages, sub) if (tab and shelf.startswith(tab) and sub) else 0\n        out.append(rrb.Tabs(*pages, name=name, active_tab=active))\n    return out\ndef v1_type_shelves(tab: str | None = None, sub: str | None = None) -&gt; rrb.Blueprint:\n    &quot;&quot;&quot;V1 · Type shelves: the top tabs are part types (Cell, Arms, Servos, Cameras, ...), each a row of its parts.&quot;&quot;&quot;\n    shelves = _shelves(tab, sub)\n    return _frame(rrb.Tabs(*shelves, active_tab=_at(shelves, tab) if tab else 0))</pre>"
+    }
+   ],
+   "scores": {
+    "fr1": {
+     "score": 3,
+     "evidence": "Type → part is native (2 clicks, measured). The tree only shows as arm/station pages that aggregate their parts; no tab path follows the tree.",
+     "confidence": "high"
+    },
+    "fr2": {
+     "score": 5,
+     "evidence": "Every page has streams, status+health timeline, events, diagnostics+logs, settings and about (stills).",
+     "confidence": "high"
+    },
+    "fr3": {
+     "score": 4,
+     "evidence": "Alone-vs-inside stills match; but an arm's page sits on 'Arms', so opening an arm alone shows its page without its parts' tabs.",
+     "confidence": "high"
+    },
+    "fr4": {
+     "score": 4,
+     "evidence": "22 parts: 9 shelves, Servos holds 13 and scrolls (measured with ▸). 100 servos would be a long scroll in one shelf.",
+     "confidence": "high"
+    },
+    "fr5": {
+     "score": 4,
+     "evidence": "PAGES dict keyed by Contract.key in robot_dashboards; robot_models untouched.",
+     "confidence": "high"
+    },
+    "fr6": {
+     "score": 5,
+     "evidence": "Only Tabs and views; works the same in web and desktop (no tricks).",
+     "confidence": "medium"
+    }
+   },
+   "gateResults": {
+    "g1": {
+     "pass": true,
+     "evidence": "build.py only writes .rrd files; nothing opens a bus. The real data was captured once from like_keras's no-device station (BAM_LANE_NO_DEVICES=1)."
+    },
+    "g2": {
+     "pass": true,
+     "evidence": "Every still is the stock Rerun 0.40 web viewer on the saved .rrd(s), headless, 0 viewer errors, no panic (drive.cjs JSON lines)."
+    },
+    "g3": {
+     "pass": true,
+     "evidence": "robot_models is not edited; robot_dashboards imports it read-only (PYTHONPATH) for Contract keys and Ideal parts' answers."
+    }
+   }
+  },
+  {
+   "id": "v2",
+   "name": "Tree tabs",
+   "thesis": "Nested tabs mirror the description tree; every inner level's own page is its first tab (▣ right_arm), then its children; a part's tab is its page.",
+   "accent": "#2fb380",
+   "bestWhen": "You walk the hardware: cell → right_arm → elbow, exactly like hw.right_arm.elbow.",
+   "losesWhen": "You want every camera side by side: they sit under different parents (wrist cameras inside arms, link_camera inside the station).",
+   "decisions": [
+    {
+     "label": "Navigation",
+     "value": "one tab row per tree level, left to right as the description"
+    },
+    {
+     "label": "Level pages",
+     "value": "▣ <group> is the group's own page, first in its row"
+    },
+    {
+     "label": "Too many tabs",
+     "value": "a row only ever holds one node's children (≤ 8 here)"
+    }
+   ],
+   "keepParts": [
+    "▣ own-page-first tab",
+    "rows = tree depth",
+    "arm page with 3D + every part's health"
+   ],
+   "proof": [
+    "Built by build.py into real .rrd files and driven (clicks) in the stock Rerun 0.40 web viewer, headless, by drive.cjs: 0 viewer errors, no panic.",
+    "Same pages and data as the other four; only navigation and where the page is declared differ."
+   ],
+   "previewLabel": "real Rerun stills",
+   "preview": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"rv\"><img class=\"st s1\" src=\"media/robot-viewer-2026-11-29/web/v2-right-arm.webp\" alt=\"right_arm\" loading=\"eager\"><img class=\"st s2\" src=\"media/robot-viewer-2026-11-29/web/v2-right-elbow.webp\" alt=\"right_arm › elbow\" loading=\"eager\"><img class=\"st s3\" src=\"media/robot-viewer-2026-11-29/web/v2-open.webp\" alt=\"cell\" loading=\"eager\"><div class=\"chips\"><button data-story-to=\"s1\">right_arm</button><button data-story-to=\"s2\">right_arm › elbow</button><button data-story-to=\"s3\">cell</button></div></div>",
+   "story": {
+    "title": "Tree tabs: three states",
+    "steps": [
+     {
+      "label": "right_arm",
+      "caption": "Row 1 is the cell's children, row 2 right_arm's; ▣ right_arm is the arm's page, its 3D, its six servos' tracking error, the elbow's error and wrist_3's warn in its health lanes.",
+      "state": "s1",
+      "target": "button[data-story-to=\"s1\"]"
+     },
+     {
+      "label": "right_arm › elbow",
+      "caption": "Second click: the faulted elbow, full page; the fault, the reset request and answer in its event stream.",
+      "state": "s2",
+      "target": "button[data-story-to=\"s2\"]"
+     },
+     {
+      "label": "cell",
+      "caption": "▣ cell, the first tab of row 1, is the cell's own page.",
+      "state": "s3",
+      "target": "button[data-story-to=\"s3\"]"
+     }
+    ]
+   },
+   "media": [
+    {
+     "label": "Launch at any level: the same page alone and inside the cell",
+     "caption": "Left: build.py writes only the right elbow's subtree and opens its page. Right: the same page reached inside this proposal's cell viewer. Same views, same paths, same data.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row2\"><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-servo.webp\" alt=\"right_arm › elbow launched alone\"><figcaption>right_arm › elbow launched alone</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/v2-right-elbow.webp\" alt=\"right_arm › elbow inside V2\"><figcaption>right_arm › elbow inside V2</figcaption></figure></div>"
+    },
+    {
+     "label": "The real part, three levels down",
+     "caption": "pendulum_station › pendulum › can11_hinge: the like_keras station run (MuJoCo twin of record). Note what it shows: reads stay flat while the 1.0 → 5.1 s identify runs; the wiggle is only in its answer (peak-to-peak 9.77°).",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row2\"><figure><img src=\"media/robot-viewer-2026-11-29/web/v2-station-hinge.webp\" alt=\"can11_hinge (real twin run)\"><figcaption>can11_hinge (real twin run)</figcaption></figure></div>"
+    },
+    {
+     "label": "The type pages it navigates (identical in all five)",
+     "caption": "One page per type, each launched alone: camera = the REAL D435 twin from like_keras's station; hyperspectral = robot_models' ideal camera; conveyor, gripper synthetic; E001 = the servo page on the real arm and five backends with E002's diagnostics and logs.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row3\"><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-camera.webp\" alt=\"camera/rgbd · link_camera (real twin run)\"><figcaption>camera/rgbd · link_camera (real twin run)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-hyperspectral.webp\" alt=\"camera/hyperspectral · sorting_camera\"><figcaption>camera/hyperspectral · sorting_camera</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-conveyor.webp\" alt=\"conveyor · belt (synthetic)\"><figcaption>conveyor · belt (synthetic)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-gripper.webp\" alt=\"gripper (synthetic)\"><figcaption>gripper (synthetic)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/e001-servo.webp\" alt=\"servo · E001: real arm + 5 backends (real)\"><figcaption>servo · E001: real arm + 5 backends (real)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-arm.webp\" alt=\"arm · right_arm launched alone\"><figcaption>arm · right_arm launched alone</figcaption></figure></div>"
+    },
+    {
+     "label": "The whole navigation",
+     "caption": "A recursion over the tree; a group's first tab is its own page.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><pre class=\"code\">def _tree_tabs(path: str, node: Node, active: list[str] | None = None) -&gt; rrb.Container:\n    if node.is_part:\n        return page(path, node, node.name)\n    own = page(path, node, f&quot;▣ {node.name}&quot;)\n    head, rest = (active[0], active[1:]) if active else (None, None)\n    kids = [_tree_tabs(f&quot;{path}/{c.name}&quot; if path else c.name, c, rest if c.name == head else None) for c in node.children]\n    return rrb.Tabs(own, *kids, name=node.name, active_tab=1 + [c.name for c in node.children].index(head) if head else 0)\ndef v2_tree_tabs(active: list[str] | None = None) -&gt; rrb.Blueprint:\n    &quot;&quot;&quot;V2 · Tree tabs: nested tabs mirror the description tree; every inner level&#x27;s own page is its first tab.&quot;&quot;&quot;\n    return _frame(_tree_tabs(&quot;&quot;, CELL, active))</pre>"
+    }
+   ],
+   "scores": {
+    "fr1": {
+     "score": 3,
+     "evidence": "The tree is native (one row per level, measured clicks). Grouping by type is absent: the five cameras sit under four parents.",
+     "confidence": "high"
+    },
+    "fr2": {
+     "score": 5,
+     "evidence": "Same pages as every variant; group pages gather their subtree's health and events.",
+     "confidence": "high"
+    },
+    "fr3": {
+     "score": 5,
+     "evidence": "Each level's page is literally its first tab; alone-vs-inside stills match, and an arm opened alone is that arm's subtree with the same rows.",
+     "confidence": "high"
+    },
+    "fr4": {
+     "score": 4,
+     "evidence": "22 parts never exceed 8 tabs per row; depth grows instead (3 rows for can11_hinge).",
+     "confidence": "high"
+    },
+    "fr5": {
+     "score": 4,
+     "evidence": "Same PAGES registry as V1.",
+     "confidence": "high"
+    },
+    "fr6": {
+     "score": 5,
+     "evidence": "Only nested Tabs (measured: Rerun's active_tab resolves names for views only, so positions are used for containers).",
+     "confidence": "medium"
+    }
+   },
+   "gateResults": {
+    "g1": {
+     "pass": true,
+     "evidence": "build.py only writes .rrd files; nothing opens a bus. The real data was captured once from like_keras's no-device station (BAM_LANE_NO_DEVICES=1)."
+    },
+    "g2": {
+     "pass": true,
+     "evidence": "Every still is the stock Rerun 0.40 web viewer on the saved .rrd(s), headless, 0 viewer errors, no panic (drive.cjs JSON lines)."
+    },
+    "g3": {
+     "pass": true,
+     "evidence": "robot_models is not edited; robot_dashboards imports it read-only (PYTHONPATH) for Contract keys and Ideal parts' answers."
+    }
+   }
+  },
+  {
+   "id": "v3",
+   "name": "Contents + both trees",
+   "thesis": "One blueprint, three top tabs: Contents (a markdown map, both orders), By type (V1) and By tree (V2); every page is built twice.",
+   "accent": "#e0a030",
+   "bestWhen": "You want both navigations in one window and a single map to read where things are.",
+   "losesWhen": "You click a Contents link expecting the page: Rerun selects the part instead (measured) and lists the 30+ views showing it.",
+   "decisions": [
+    {
+     "label": "Contents links",
+     "value": "recording://cell/<path>: select the part, never switch tab"
+    },
+    {
+     "label": "Navigation",
+     "value": "By type and By tree tabs, or a view row in the Blueprint panel"
+    },
+    {
+     "label": "Cost",
+     "value": "every page twice: 7.1 MB .rrd vs 5.2 MB, a 2x deeper Blueprint tree"
+    }
+   ],
+   "keepParts": [
+    "Contents page listing both orders",
+    "By type / By tree as sibling tabs"
+   ],
+   "proof": [
+    "Built by build.py into real .rrd files and driven (clicks) in the stock Rerun 0.40 web viewer, headless, by drive.cjs: 0 viewer errors, no panic.",
+    "Same pages and data as the other four; only navigation and where the page is declared differ."
+   ],
+   "previewLabel": "real Rerun stills",
+   "preview": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"rv\"><img class=\"st s1\" src=\"media/robot-viewer-2026-11-29/web/v3-open.webp\" alt=\"Contents\" loading=\"eager\"><img class=\"st s2\" src=\"media/robot-viewer-2026-11-29/web/v3-link-clicked.webp\" alt=\"a link clicked\" loading=\"eager\"><img class=\"st s3\" src=\"media/robot-viewer-2026-11-29/web/v3-bytree.webp\" alt=\"By tree\" loading=\"eager\"><div class=\"chips\"><button data-story-to=\"s1\">Contents</button><button data-story-to=\"s2\">a link clicked</button><button data-story-to=\"s3\">By tree</button></div></div>",
+   "story": {
+    "title": "Contents + both trees: three states",
+    "steps": [
+     {
+      "label": "Contents",
+      "caption": "Both orders on one markdown page: by type with counts, then the tree.",
+      "state": "s1",
+      "target": "button[data-story-to=\"s1\"]"
+     },
+     {
+      "label": "A link clicked",
+      "caption": "elbow (right_arm) clicked: the selection panel lists the views that show it; the page does not change. This is Rerun 0.40's link behaviour.",
+      "state": "s2",
+      "target": "button[data-story-to=\"s2\"]"
+     },
+     {
+      "label": "By tree",
+      "caption": "The By tree tab is V2 inside V3; By type is V1 inside V3.",
+      "state": "s3",
+      "target": "button[data-story-to=\"s3\"]"
+     }
+    ]
+   },
+   "media": [
+    {
+     "label": "Rerun's own tree: the Blueprint panel",
+     "caption": "Its filter (🔍 'right_arm') matches entity paths inside views too, so it surfaces 3D entities before pages. Clicking a VIEW row brings its tab forward (measured); clicking a CONTAINER row only selects it.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row2\"><figure><img src=\"media/robot-viewer-2026-11-29/web/v3-bp-search.webp\" alt=\"Blueprint filter: right_arm\"><figcaption>Blueprint filter: right_arm</figcaption></figure></div>"
+    },
+    {
+     "label": "Launch at any level: the same page alone and inside the cell",
+     "caption": "Left: build.py writes only the right elbow's subtree and opens its page. Right: the same page reached inside this proposal's cell viewer. Same views, same paths, same data.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row2\"><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-servo.webp\" alt=\"right_arm › elbow launched alone\"><figcaption>right_arm › elbow launched alone</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/v2-right-elbow.webp\" alt=\"the same page under By tree\"><figcaption>the same page under By tree</figcaption></figure></div>"
+    },
+    {
+     "label": "The type pages it navigates (identical in all five)",
+     "caption": "One page per type, each launched alone: camera = the REAL D435 twin from like_keras's station; hyperspectral = robot_models' ideal camera; conveyor, gripper synthetic; E001 = the servo page on the real arm and five backends with E002's diagnostics and logs.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row3\"><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-camera.webp\" alt=\"camera/rgbd · link_camera (real twin run)\"><figcaption>camera/rgbd · link_camera (real twin run)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-hyperspectral.webp\" alt=\"camera/hyperspectral · sorting_camera\"><figcaption>camera/hyperspectral · sorting_camera</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-conveyor.webp\" alt=\"conveyor · belt (synthetic)\"><figcaption>conveyor · belt (synthetic)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-gripper.webp\" alt=\"gripper (synthetic)\"><figcaption>gripper (synthetic)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/e001-servo.webp\" alt=\"servo · E001: real arm + 5 backends (real)\"><figcaption>servo · E001: real arm + 5 backends (real)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-arm.webp\" alt=\"arm · right_arm launched alone\"><figcaption>arm · right_arm launched alone</figcaption></figure></div>"
+    },
+    {
+     "label": "Contents: what a link can do",
+     "caption": "Measured 2026-11-29 in 0.40's web viewer.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><pre class=\"code\">def log_contents_v3(rec: rr.RecordingStream) -&gt; None:\n    &quot;&quot;&quot;V3&#x27;s Contents page: both orders, each entry an entity link (`recording://cell/&lt;path&gt;`). Measured 2026-11-29 in\n    the 0.40 web viewer: a click SELECTS the part (the selection panel names the views showing it) and does NOT bring\n    its tab forward; the Blueprint panel&#x27;s tree is what switches tabs.&quot;&quot;&quot;\n    rec.log(&quot;/contents&quot;, rr.TextDocument(contents_md(lambda p, n: f&quot;recording://cell/{p}&quot; if p else &quot;recording://cell&quot;,\n                                                     &quot;Contents · 28 levels&quot;,\n                                                     &quot;A link selects that level (its data in the selection panel). &quot;\n                                                     &quot;To open its page use the Blueprint panel on the left: By type › &quot;\n                                                     &quot;Servos › elbow, or By tree › right_arm › elbow.&quot;),\n                                         media_type=&quot;text/markdown&quot;), static=True)\ndef v3_both(top: str = &quot;Contents&quot;) -&gt; rrb.Blueprint:\n    &quot;&quot;&quot;V3 · Both trees: Contents, By type and By tree side by side in one blueprint (every page built twice).&quot;&quot;&quot;\n    toc = rrb.TextDocumentView(origin=&quot;/contents&quot;, name=&quot;Contents&quot;)\n    by_type_tab = rrb.Tabs(*_shelves(), name=&quot;By type&quot;)\n    by_tree_tab = _tree_tabs(&quot;&quot;, CELL)\n    by_tree_tab.name = &quot;By tree&quot;  # type: ignore[attr-defined]\n    return _frame(rrb.Tabs(toc, by_type_tab, by_tree_tab, active_tab=[&quot;Contents&quot;, &quot;By type&quot;, &quot;By tree&quot;].index(top)),\n                  selection=&quot;expanded&quot;)</pre>"
+    }
+   ],
+   "scores": {
+    "fr1": {
+     "score": 4,
+     "evidence": "Both orders exist as tabs and as the Contents map; but the map is read-only in effect (links select, measured), so navigation is still tabs.",
+     "confidence": "high"
+    },
+    "fr2": {
+     "score": 4,
+     "evidence": "Same pages; a link's 'Shown in' lists 30+ views because every page exists twice.",
+     "confidence": "high"
+    },
+    "fr3": {
+     "score": 4,
+     "evidence": "Same page functions; alone and inside match.",
+     "confidence": "medium"
+    },
+    "fr4": {
+     "score": 3,
+     "evidence": "Two full trees of tabs: the Blueprint panel doubles in depth and the file grows 37 %.",
+     "confidence": "high"
+    },
+    "fr5": {
+     "score": 4,
+     "evidence": "Same PAGES registry.",
+     "confidence": "high"
+    },
+    "fr6": {
+     "score": 3,
+     "evidence": "The Contents page promises navigation Rerun does not do inside one recording; a reader will click and nothing moves.",
+     "confidence": "high"
+    }
+   },
+   "gateResults": {
+    "g1": {
+     "pass": true,
+     "evidence": "build.py only writes .rrd files; nothing opens a bus. The real data was captured once from like_keras's no-device station (BAM_LANE_NO_DEVICES=1)."
+    },
+    "g2": {
+     "pass": true,
+     "evidence": "Every still is the stock Rerun 0.40 web viewer on the saved .rrd(s), headless, 0 viewer errors, no panic (drive.cjs JSON lines)."
+    },
+    "g3": {
+     "pass": true,
+     "evidence": "robot_models is not edited; robot_dashboards imports it read-only (PYTHONPATH) for Contract keys and Ideal parts' answers."
+    }
+   }
+  },
+  {
+   "id": "v4",
+   "name": "One recording per level",
+   "thesis": "Every level is its own recording; its APPLICATION is its part type, so Rerun keeps one blueprint per type (the type's page) and its Sources panel lists type → part; a Contents recording links to every level and the links really switch.",
+   "accent": "#c25cf0",
+   "bestWhen": "You want 'each part type has its own viewer' literally, the same file whether you open one servo or the cell, and no tab rows at all.",
+   "losesWhen": "You need it offline from plain files (links need the .rrd URLs served, tested in the web viewer), or a playhead shared across parts (each recording keeps its own).",
+   "decisions": [
+    {
+     "label": "Navigation",
+     "value": "Contents links (http URL of a loaded .rrd) + Sources panel + ← back"
+    },
+    {
+     "label": "Page declared",
+     "value": "application id = part type: one blueprint per type, paths at /part"
+    },
+    {
+     "label": "Too many tabs",
+     "value": "no tabs; the Sources panel groups 28 recordings under 13 types"
+    }
+   ],
+   "keepParts": [
+    "application = part type",
+    "/part-relative paths",
+    "Contents recording with links",
+    "Sources panel as type → part"
+   ],
+   "proof": [
+    "Built by build.py into real .rrd files and driven (clicks) in the stock Rerun 0.40 web viewer, headless, by drive.cjs: 0 viewer errors, no panic.",
+    "Same pages and data as the other four; only navigation and where the page is declared differ."
+   ],
+   "previewLabel": "real Rerun stills",
+   "preview": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"rv\"><img class=\"st s1\" src=\"media/robot-viewer-2026-11-29/web/v4-contents.webp\" alt=\"Contents\" loading=\"eager\"><img class=\"st s2\" src=\"media/robot-viewer-2026-11-29/web/v4-elbow.webp\" alt=\"link → elbow\" loading=\"eager\"><img class=\"st s3\" src=\"media/robot-viewer-2026-11-29/web/v4-camera.webp\" alt=\"link → link_camera\" loading=\"eager\"><div class=\"chips\"><button data-story-to=\"s1\">Contents</button><button data-story-to=\"s2\">link → elbow</button><button data-story-to=\"s3\">link → link_camera</button></div></div>",
+   "story": {
+    "title": "One recording per level: three states",
+    "steps": [
+     {
+      "label": "Contents",
+      "caption": "One page, both orders; the Sources panel on the left already groups every recording by its type (application).",
+      "state": "s1",
+      "target": "button[data-story-to=\"s1\"]"
+     },
+     {
+      "label": "Link → elbow (right_arm)",
+      "caption": "Clicking the link switched the active recording to right_arm/elbow (WebHandle read back 'right_arm/elbow'): the servo application's one page, this servo's data.",
+      "state": "s2",
+      "target": "button[data-story-to=\"s2\"]"
+     },
+     {
+      "label": "Link → link_camera",
+      "caption": "Back (← in the toolbar returned to 'contents', measured), then a camera: the camera/rgbd application's page on the REAL D435 twin.",
+      "state": "s3",
+      "target": "button[data-story-to=\"s3\"]"
+     }
+    ]
+   },
+   "media": [
+    {
+     "label": "Back, and up the tree",
+     "caption": "← returns to Contents; the right_arm link opens the arm application's page on that arm's subtree (rerooted at /part).",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row2\"><figure><img src=\"media/robot-viewer-2026-11-29/web/v4-back.webp\" alt=\"← back to Contents\"><figcaption>← back to Contents</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/v4-right-arm.webp\" alt=\"link → right_arm (arm page)\"><figcaption>link → right_arm (arm page)</figcaption></figure></div>"
+    },
+    {
+     "label": "Launch at any level: the same page alone and inside the cell",
+     "caption": "Left: build.py writes only the right elbow's subtree and opens its page. Right: the same page reached inside this proposal's cell viewer. Same views, same paths, same data.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row2\"><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-servo.webp\" alt=\"right_arm › elbow launched alone\"><figcaption>right_arm › elbow launched alone</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/v4-elbow.webp\" alt=\"the same page as servo recording 13 in V4\"><figcaption>the same page as servo recording 13 in V4</figcaption></figure></div>"
+    },
+    {
+     "label": "The type pages it navigates (identical in all five)",
+     "caption": "One page per type, each launched alone: camera = the REAL D435 twin from like_keras's station; hyperspectral = robot_models' ideal camera; conveyor, gripper synthetic; E001 = the servo page on the real arm and five backends with E002's diagnostics and logs.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row3\"><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-camera.webp\" alt=\"camera/rgbd · link_camera (real twin run)\"><figcaption>camera/rgbd · link_camera (real twin run)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-hyperspectral.webp\" alt=\"camera/hyperspectral · sorting_camera\"><figcaption>camera/hyperspectral · sorting_camera</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-conveyor.webp\" alt=\"conveyor · belt (synthetic)\"><figcaption>conveyor · belt (synthetic)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-gripper.webp\" alt=\"gripper (synthetic)\"><figcaption>gripper (synthetic)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/e001-servo.webp\" alt=\"servo · E001: real arm + 5 backends (real)\"><figcaption>servo · E001: real arm + 5 backends (real)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-arm.webp\" alt=\"arm · right_arm launched alone\"><figcaption>arm · right_arm launched alone</figcaption></figure></div>"
+    },
+    {
+     "label": "Application = type, recording = level",
+     "caption": "One .rrd per level; the blueprint travels with the type.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><pre class=\"code\">V4_APPS = {&quot;servo&quot;: &quot;rv_servo&quot;, &quot;camera/rgb&quot;: &quot;rv_camera_rgb&quot;, &quot;camera/rgbd&quot;: &quot;rv_camera_rgbd&quot;,\n           &quot;camera/hyperspectral&quot;: &quot;rv_camera_hyperspectral&quot;, &quot;gripper&quot;: &quot;rv_gripper&quot;, &quot;conveyor&quot;: &quot;rv_conveyor&quot;,\n           &quot;encoder&quot;: &quot;rv_encoder&quot;, &quot;arm&quot;: &quot;rv_arm&quot;, &quot;station&quot;: &quot;rv_station&quot;, &quot;group&quot;: &quot;rv_group&quot;, &quot;cell&quot;: &quot;rv_cell&quot;}  # fmt: skip\ndef v4_files(link_base: str) -&gt; list[Path]:\n    &quot;&quot;&quot;V4 · One recording per level: application = the level&#x27;s TYPE (so its blueprint is that type&#x27;s one page, shared\n    by every recording of the type), recording = the level. Entities sit at /part, so one blueprint fits every servo.\n    contents.rrd links each level by its .rrd URL: Rerun switches to a loaded recording when its link is clicked.&quot;&quot;&quot;\n    data, scene = cell_data()\n    out = []\n    order = walk(CELL)\n    for i, (path, node) in enumerate(order):\n        fname = f&quot;{i:02d}-{(path or &#x27;cell&#x27;).replace(&#x27;/&#x27;, &#x27;.&#x27;)}.rrd&quot;\n\n        def log(rec, path=path, node=node):\n            if not node.is_part:\n                log_world(rec, scene, data)\n            for sub, n in walk(node, path):\n                (log_part(rec, ent(sub), sub, n, data[sub]) if n.is_part else log_group(rec, ent(sub), sub, n))\n\n        bp = rrb.Blueprint(page(path, node, f&quot;{node.type} page&quot;, root=&quot;/part&quot;,\n                                world=&quot;/world&quot; if node.type in (&quot;cell&quot;, &quot;arm&quot;, &quot;station&quot;) else None),\n                           rrb.BlueprintPanel(state=&quot;expanded&quot;), rrb.SelectionPanel(state=&quot;collapsed&quot;),\n                           rrb.TimePanel(state=&quot;collapsed&quot;, timeline=&quot;t&quot;), collapse_panels=False)  # fmt: skip\n        # WHY a shape suffix for groups: Rerun keeps ONE blueprint per application, and a group&#x27;s page lists its parts\n        # (no mid-path `**`), so the UR5e arms share rv_arm and the one-joint pendulum arm needs its own application\n        app = V4_APPS[node.type] + (&quot;&quot; if node.is_part or path in (&quot;left_arm&quot;, &quot;right_arm&quot;) or node.type == &quot;cell&quot;\n                                    else &quot;_&quot; + node.name)\n        out.append(write(OUT / &quot;v4&quot; / fname, app, bp, reroot(log, ent(path), &quot;/part&quot;), name=crumb(path),\n                         recording_id=path or &quot;cell&quot;))\n    # open.py (and drive.cjs&#x27;s serve_dir) serve the folder at http://127.0.0.1:47811/v4/&lt;name&gt;: the URL each link names\n    names = {p: f&quot;{i:02d}-{(p or &#x27;cell&#x27;).replace(&#x27;/&#x27;, &#x27;.&#x27;)}.rrd&quot; for i, (p, _) in enumerate(order)}\n\n    def contents(rec):\n        rec.log(&quot;/contents&quot;, rr.TextDocument(contents_md(lambda p, n: f&quot;{link_base}{names[p]}&quot;, &quot;Contents · 28 levels&quot;,\n                                                         &quot;Each link opens that level&#x27;s page: its type&#x27;s one page, on that &quot;\n                                                         &quot;level&#x27;s recording. ← in the toolbar comes back here.&quot;),\n                                             media_type=&quot;text/markdown&quot;), static=True)\n\n    toc = rrb.Blueprint(rrb.TextDocumentView(origin=&quot;/contents&quot;, name=&quot;Contents&quot;), rrb.BlueprintPanel(state=&quot;expanded&quot;),\n                        rrb.SelectionPanel(state=&quot;collapsed&quot;), rrb.TimePanel(state=&quot;collapsed&quot;), collapse_panels=False)  # fmt: skip\n    out.insert(0, write(OUT / &quot;v4&quot; / &quot;contents.rrd&quot;, &quot;rv_contents&quot;, toc, contents, name=&quot;contents&quot;, recording_id=&quot;contents&quot;))\n    return out</pre>"
+    }
+   ],
+   "scores": {
+    "fr1": {
+     "score": 5,
+     "evidence": "Contents lists both orders and its links switch (measured 3 times, WebHandle confirms); the Sources panel is type → part natively.",
+     "confidence": "high"
+    },
+    "fr2": {
+     "score": 5,
+     "evidence": "Same pages; a group recording carries its subtree so its page has every part's health and events.",
+     "confidence": "high"
+    },
+    "fr3": {
+     "score": 5,
+     "evidence": "The level's .rrd IS the launch: the cell viewer is the same files loaded together.",
+     "confidence": "high"
+    },
+    "fr4": {
+     "score": 5,
+     "evidence": "No tab rows: 28 recordings in a grouped list plus one Contents page.",
+     "confidence": "high"
+    },
+    "fr5": {
+     "score": 5,
+     "evidence": "A type's page is one blueprint per application, keyed by Contract.key: 'one viewer per part type' is a Rerun concept here, not a convention.",
+     "confidence": "high"
+    },
+    "fr6": {
+     "score": 3,
+     "evidence": "Real but narrow: links switch only to an already-loaded recording by its exact URL (so the files are served); desktop untested; playhead not shared; groups duplicate their parts' data; a differently shaped arm needs its own application.",
+     "confidence": "high"
+    }
+   },
+   "gateResults": {
+    "g1": {
+     "pass": true,
+     "evidence": "build.py only writes .rrd files; nothing opens a bus. The real data was captured once from like_keras's no-device station (BAM_LANE_NO_DEVICES=1)."
+    },
+    "g2": {
+     "pass": true,
+     "evidence": "Every still is the stock Rerun 0.40 web viewer on the saved .rrd(s), headless, 0 viewer errors, no panic (drive.cjs JSON lines)."
+    },
+    "g3": {
+     "pass": true,
+     "evidence": "robot_models is not edited; robot_dashboards imports it read-only (PYTHONPATH) for Contract keys and Ideal parts' answers."
+    }
+   }
+  },
+  {
+   "id": "v5",
+   "name": "Flat strip from contract specs",
+   "thesis": "Every level is one tab in one strip, left to right in tree order, named by its breadcrumb (right_arm › elbow); each page is rendered from a ViewSpec its type declares AS DATA beside the robot_models Contract.",
+   "accent": "#f0605a",
+   "bestWhen": "You want Zach's 'tabs cover the entire page, organised left to right' with nothing nested, and the page owned next to the part type.",
+   "losesWhen": "The cell grows: 28 tabs already overflow one strip, and nothing groups them by type.",
+   "decisions": [
+    {
+     "label": "Navigation",
+     "value": "one flat Tabs row, breadcrumb names, tree order"
+    },
+    {
+     "label": "Page declared",
+     "value": "ViewSpec data per Contract key (robot_models side), rendered by robot_dashboards"
+    },
+    {
+     "label": "Purity",
+     "value": "robot_models' own import checker passes with the spec planted in it"
+    }
+   ],
+   "keepParts": [
+    "breadcrumb tab names",
+    "ViewSpec as data",
+    "purity check against robot_models' ruler"
+   ],
+   "proof": [
+    "Built by build.py into real .rrd files and driven (clicks) in the stock Rerun 0.40 web viewer, headless, by drive.cjs: 0 viewer errors, no panic.",
+    "Same pages and data as the other four; only navigation and where the page is declared differ."
+   ],
+   "previewLabel": "real Rerun stills",
+   "preview": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"rv\"><img class=\"st s1\" src=\"media/robot-viewer-2026-11-29/web/v5-scrolled.webp\" alt=\"scrolled right\" loading=\"eager\"><img class=\"st s2\" src=\"media/robot-viewer-2026-11-29/web/v5-elbow.webp\" alt=\"right_arm › elbow\" loading=\"eager\"><img class=\"st s3\" src=\"media/robot-viewer-2026-11-29/web/v5-open.webp\" alt=\"cell\" loading=\"eager\"><div class=\"chips\"><button data-story-to=\"s1\">scrolled right</button><button data-story-to=\"s2\">right_arm › elbow</button><button data-story-to=\"s3\">cell</button></div></div>",
+   "story": {
+    "title": "Flat strip from contract specs: three states",
+    "steps": [
+     {
+      "label": "Scrolled right",
+      "caption": "28 tabs in one strip, breadcrumb names; four clicks on ▸ to reach the right arm. The strip only grows.",
+      "state": "s1",
+      "target": "button[data-story-to=\"s1\"]"
+     },
+     {
+      "label": "right_arm › elbow",
+      "caption": "The page, rendered from VIEWS['servo'] (data), identical to the other four.",
+      "state": "s2",
+      "target": "button[data-story-to=\"s2\"]"
+     },
+     {
+      "label": "cell",
+      "caption": "The first tab: the cell page, rendered from VIEWS['cell'].",
+      "state": "s3",
+      "target": "button[data-story-to=\"s3\"]"
+     }
+    ]
+   },
+   "media": [
+    {
+     "label": "The page as data (contract_views.py)",
+     "caption": "What robot_models would hold: stdlib only. build.py plants it into a copy of robot_models and runs tests/test_import_direction.py's violations(): [] clean, and a planted `import rerun` goes red.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><pre class=\"code\">CHANNELS = (&quot;status&quot;, &quot;health&quot;, &quot;events&quot;, &quot;diagnostics&quot;, &quot;logs&quot;, &quot;settings&quot;, &quot;about&quot;)\n&quot;&quot;&quot;What every page shows, from the Contract&#x27;s standard surfaces: status() and diagnostics() over time, utility calls\nand configure as events, the driver&#x27;s logs, settings() as read back, and the contract itself.&quot;&quot;&quot;\n\n\n@dataclass(frozen=True)\nclass Pane:\n    &quot;&quot;&quot;One stream pane. `kind`: plot (fields of read() / command()), image, spectrum, body_3d, subtree_error.&quot;&quot;&quot;\n\n    kind: str\n    fields: tuple[str, ...] = ()\n    title: str = &quot;&quot;\n\n\n@dataclass(frozen=True)\nclass ViewSpec:\n    &quot;&quot;&quot;A part type&#x27;s page: its stream panes, then the standard channels. `subtree`: the channels gather every part\n    below (a group); `body_3d`: the type draws its body in 3D when it has one.&quot;&quot;&quot;\n\n    key: str\n    panes: tuple[Pane, ...]\n    subtree: bool = False\n    channels: tuple[str, ...] = CHANNELS\n\n\n_GROUP = (Pane(&quot;body_3d&quot;, title=&quot;3D&quot;), Pane(&quot;subtree_error&quot;, (&quot;position.error&quot;,), &quot;tracking error ° (every servo below)&quot;))\n\nVIEWS: dict[str, ViewSpec] = {\n    &quot;servo&quot;: ViewSpec(&quot;servo&quot;, (\n        Pane(&quot;plot&quot;, (&quot;position.command&quot;, &quot;position.state&quot;), &quot;position ° · command ··· state —&quot;),\n        Pane(&quot;plot&quot;, (&quot;velocity&quot;,), &quot;velocity °/s&quot;),\n        Pane(&quot;plot&quot;, (&quot;effort&quot;,), &quot;effort N·m&quot;),\n        Pane(&quot;plot&quot;, (&quot;position.error&quot;, &quot;temperature&quot;), &quot;tracking error ° · temperature °C&quot;),\n    )),\n    &quot;camera/rgb&quot;: ViewSpec(&quot;camera/rgb&quot;, (Pane(&quot;image&quot;, title=&quot;image (colour)&quot;), Pane(&quot;plot&quot;, (&quot;exposure&quot;,), &quot;exposure ms&quot;))),\n    &quot;camera/rgbd&quot;: ViewSpec(&quot;camera/rgbd&quot;, (Pane(&quot;image&quot;, title=&quot;image (colour)&quot;),\n                                            Pane(&quot;plot&quot;, (&quot;depth_centre&quot;,), &quot;depth m&quot;))),\n    &quot;camera/hyperspectral&quot;: ViewSpec(&quot;camera/hyperspectral&quot;, (Pane(&quot;image&quot;, title=&quot;band (middle wavelength)&quot;),\n                                                              Pane(&quot;spectrum&quot;, title=&quot;spectrum at the centre pixel (nm)&quot;))),\n    &quot;gripper&quot;: ViewSpec(&quot;gripper&quot;, (Pane(&quot;plot&quot;, (&quot;width&quot;,), &quot;width mm · command ··· state —&quot;),\n                                    Pane(&quot;plot&quot;, (&quot;force&quot;,), &quot;grip force N&quot;))),\n    &quot;conveyor&quot;: ViewSpec(&quot;conveyor&quot;, (Pane(&quot;plot&quot;, (&quot;speed&quot;,), &quot;belt speed m/s · command ··· state —&quot;),\n                                      Pane(&quot;plot&quot;, (&quot;travel&quot;,), &quot;travel m&quot;))),\n    &quot;encoder&quot;: ViewSpec(&quot;encoder&quot;, (Pane(&quot;plot&quot;, (&quot;angle&quot;,), &quot;drum angle °&quot;),)),\n    &quot;arm&quot;: ViewSpec(&quot;arm&quot;, _GROUP, subtree=True),\n    &quot;station&quot;: ViewSpec(&quot;station&quot;, _GROUP, subtree=True),\n    &quot;group&quot;: ViewSpec(&quot;group&quot;, _GROUP[1:], subtree=True),\n    &quot;cell&quot;: ViewSpec(&quot;cell&quot;, _GROUP, subtree=True),\n}\n\n\n</pre>"
+    },
+    {
+     "label": "robot_dashboards' renderer",
+     "caption": "The only place rerun meets a part type.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><pre class=\"code\">def render_spec(spec, root: str, name: str, world: str | None, rels: list[str]) -&gt; rrb.Container:\n    &quot;&quot;&quot;robot_dashboards&#x27; side of V5: a ViewSpec (data) -&gt; Rerun views. The only place rerun meets a part type.&quot;&quot;&quot;\n    left = []\n    for pane in spec.panes:\n        if pane.kind == &quot;plot&quot;:\n            signals = sorted({f.split(&quot;.&quot;)[0] for f in pane.fields})\n            if len(signals) == 1 and not any(f.endswith(&quot;.error&quot;) for f in pane.fields):\n                left.append(_plot(root, signals[0], pane.title))\n            else:\n                contents = [f&quot;{root}/read/{f.replace(&#x27;.&#x27;, &#x27;/&#x27;)}&quot; if &quot;.&quot; in f else f&quot;{root}/read/{f}/**&quot; for f in pane.fields]\n                left.append(rrb.TimeSeriesView(origin=f&quot;{root}/read&quot;, contents=contents, name=pane.title, plot_legend=LEGEND))\n        elif pane.kind == &quot;image&quot;:\n            left.append(rrb.Spatial2DView(origin=f&quot;{root}/image&quot;, name=pane.title))\n        elif pane.kind == &quot;spectrum&quot;:\n            left.append(rrb.BarChartView(origin=f&quot;{root}/read/spectrum&quot;, name=pane.title))\n        elif pane.kind == &quot;body_3d&quot; and world is not None:\n            left.append(rrb.Spatial3DView(origin=&quot;/world&quot;, contents=[f&quot;{world}/**&quot;, &quot;/world/items/**&quot;] if world != &quot;/world&quot; else [&quot;/world/**&quot;],\n                                          name=pane.title, eye_controls=EYE.get(world)))  # fmt: skip\n        elif pane.kind == &quot;subtree_error&quot;:\n            left.append(rrb.TimeSeriesView(origin=root, contents=[f&quot;{root}/{r}/read/position/error&quot; for r in rels], name=pane.title,\n                                           plot_legend=LEGEND))\n    shares = [1.5 if i == 0 else 1 for i in range(len(left))]\n    return rrb.Horizontal(rrb.Vertical(*left, row_shares=shares), channels(root),\n                          column_shares=[1.35, 1], name=name) if not spec.subtree else \\\n        rrb.Horizontal(rrb.Vertical(*left, row_shares=shares), channels(root, subtree=rels), column_shares=[1.3, 1], name=name)\ndef v5_purity() -&gt; list[str]:\n    &quot;&quot;&quot;robot_models&#x27; own import-direction checker over a copy of robot_models with contract_views.py planted in it as\n    interfaces/views.py: [] means V5&#x27;s data could live in robot_models as it is.&quot;&quot;&quot;\n    import shutil\n    import tempfile\n\n    checker = _load(&quot;rm_import_direction&quot;, Path(&quot;/home/bam/robot_models/tests/test_import_direction.py&quot;))\n    with tempfile.TemporaryDirectory() as scratch:\n        copy = Path(scratch) / &quot;robot_models&quot;\n        shutil.copytree(Path(&quot;/home/bam/robot_models/src/robot_models&quot;), copy, ignore=shutil.ignore_patterns(&quot;__pycache__&quot;))\n        shutil.copy(HERE / &quot;contract_views.py&quot;, copy / &quot;interfaces&quot; / &quot;views.py&quot;)\n        clean = checker.violations(copy)\n        (copy / &quot;interfaces&quot; / &quot;views_bad.py&quot;).write_text(&quot;import rerun\\n&quot;)  # held red: a viewer import must fail it\n        dirty = checker.violations(copy)\n    return clean + [f&quot;(held red) {d}&quot; for d in dirty]</pre>"
+    },
+    {
+     "label": "Launch at any level: the same page alone and inside the cell",
+     "caption": "Left: build.py writes only the right elbow's subtree and opens its page. Right: the same page reached inside this proposal's cell viewer. Same views, same paths, same data.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row2\"><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-servo.webp\" alt=\"right_arm › elbow launched alone\"><figcaption>right_arm › elbow launched alone</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/v5-elbow.webp\" alt=\"right_arm › elbow inside V5\"><figcaption>right_arm › elbow inside V5</figcaption></figure></div>"
+    },
+    {
+     "label": "The type pages it navigates (identical in all five)",
+     "caption": "One page per type, each launched alone: camera = the REAL D435 twin from like_keras's station; hyperspectral = robot_models' ideal camera; conveyor, gripper synthetic; E001 = the servo page on the real arm and five backends with E002's diagnostics and logs.",
+     "html": "<style>\n.rv{font:13px/1.4 system-ui,sans-serif;color:#e8e8ea;background:#111;border-radius:8px;overflow:hidden}\n.rv img{display:block;width:100%;height:auto}\n.rv .st{display:none}.rv .chips{display:flex;gap:6px;padding:8px;flex-wrap:wrap;background:#1b1b1f}\n.rv button{font:inherit;padding:4px 10px;border-radius:14px;border:1px solid #555;background:#26262b;color:#eee;cursor:pointer}\n.prototype:not([data-story-state]) .st.s1,.prototype[data-story-state=s1] .st.s1,.prototype[data-story-state=s2] .st.s2,\n.prototype[data-story-state=s3] .st.s3{display:block}\n.prototype:not([data-story-state]) button[data-story-to=s1],.prototype[data-story-state=s1] button[data-story-to=s1],\n.prototype[data-story-state=s2] button[data-story-to=s2],.prototype[data-story-state=s3] button[data-story-to=s3]\n{background:#3b5bdb;border-color:#748ffc}\n.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111}\n.row2{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#111}\n.row3 figure,.row2 figure{margin:0}.row3 figcaption,.row2 figcaption{font:12px system-ui;color:#bbb;padding:4px}\n.row3 img,.row2 img{width:100%;display:block}\npre.code{margin:0;padding:12px;background:#0d0d10;color:#dfe3ea;font:11.5px/1.45 ui-monospace,monospace;\nwhite-space:pre-wrap;max-height:620px;overflow:auto}\n</style><div class=\"row3\"><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-camera.webp\" alt=\"camera/rgbd · link_camera (real twin run)\"><figcaption>camera/rgbd · link_camera (real twin run)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-hyperspectral.webp\" alt=\"camera/hyperspectral · sorting_camera\"><figcaption>camera/hyperspectral · sorting_camera</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-conveyor.webp\" alt=\"conveyor · belt (synthetic)\"><figcaption>conveyor · belt (synthetic)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-gripper.webp\" alt=\"gripper (synthetic)\"><figcaption>gripper (synthetic)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/e001-servo.webp\" alt=\"servo · E001: real arm + 5 backends (real)\"><figcaption>servo · E001: real arm + 5 backends (real)</figcaption></figure><figure><img src=\"media/robot-viewer-2026-11-29/web/alone-arm.webp\" alt=\"arm · right_arm launched alone\"><figcaption>arm · right_arm launched alone</figcaption></figure></div>"
+    }
+   ],
+   "scores": {
+    "fr1": {
+     "score": 2,
+     "evidence": "One strip in tree order: neither 'by type' nor a real tree (no nesting); breadcrumbs only label.",
+     "confidence": "high"
+    },
+    "fr2": {
+     "score": 5,
+     "evidence": "Same pages, rendered from data.",
+     "confidence": "high"
+    },
+    "fr3": {
+     "score": 4,
+     "evidence": "Same spec renders alone or inside; groups list their parts.",
+     "confidence": "medium"
+    },
+    "fr4": {
+     "score": 2,
+     "evidence": "28 tabs overflow at ~9 visible; 4 ▸ clicks to reach right_arm (measured).",
+     "confidence": "high"
+    },
+    "fr5": {
+     "score": 4,
+     "evidence": "Passes robot_models' purity ruler, but a page is split over two repos and robot_models gains a viewer vocabulary (Pane kinds).",
+     "confidence": "high"
+    },
+    "fr6": {
+     "score": 5,
+     "evidence": "Plain Tabs.",
+     "confidence": "medium"
+    }
+   },
+   "gateResults": {
+    "g1": {
+     "pass": true,
+     "evidence": "build.py only writes .rrd files; nothing opens a bus. The real data was captured once from like_keras's no-device station (BAM_LANE_NO_DEVICES=1)."
+    },
+    "g2": {
+     "pass": true,
+     "evidence": "Every still is the stock Rerun 0.40 web viewer on the saved .rrd(s), headless, 0 viewer errors, no panic (drive.cjs JSON lines)."
+    },
+    "g3": {
+     "pass": true,
+     "evidence": "robot_models is not edited; robot_dashboards imports it read-only (PYTHONPATH) for Contract keys and Ideal parts' answers."
+    }
+   }
+  }
+ ],
+ "hardGates": [
+  {
+   "id": "g1",
+   "name": "Read-only",
+   "why": "A viewer never commands; no bus is opened."
+  },
+  {
+   "id": "g2",
+   "name": "Stock Rerun 0.40 from saved .rrd files",
+   "why": "No custom viewer or server beyond serving the files."
+  },
+  {
+   "id": "g3",
+   "name": "robot_models stays viewer-free",
+   "why": "Its import-direction ruler (stdlib, numpy, robot_msgs only) must stay green."
+  }
+ ],
+ "defaultId": "v4",
+ "defaultWhy": "One recording per level scores 96: the only variant where both orders are clickable (Contents links switch recordings, the Sources panel is type → part), where 'launch at any level' is the file itself, and where 'one viewer per part type' is a Rerun concept (an application keeps one blueprint). Tree tabs (83) is the closest: simpler and fully offline, but no type grouping.",
+ "decisionHinge": "FR6 (Rerun caveats). V4's links only switch to recordings already loaded from the exact URL (the files must be served), the playhead is per recording, and the desktop viewer is untested. If a shared playhead across parts matters more than both orders, V2 wins; a splice is natural: V4's files and applications, each group recording carrying V2's tree tabs.",
+ "checks": [
+  "Exactly five structural directions",
+  "Same pages and viewport for every variant",
+  "Criteria and gates fixed before building",
+  "Scores carry evidence and confidence"
+ ]
+}
