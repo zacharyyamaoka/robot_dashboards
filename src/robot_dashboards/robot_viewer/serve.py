@@ -97,7 +97,8 @@ def serve(folder: str | Path, *, desktop: bool = False, browser: bool = True, bl
     threading.Thread(target=server.serve_forever, daemon=True).start()
     urls = [f"http://127.0.0.1:{port}/{name}" for name in manifest["files"]]
     if desktop:
-        viewer = subprocess.Popen([_rerun(), *urls], start_new_session=True)
+        # WHY --new: without it, rerun hands the URLs to any viewer already on :9876 (someone else's window) and exits
+        viewer = subprocess.Popen([_rerun(), "--new", *urls], start_new_session=True)
         viewer_url = "(desktop viewer)"
     else:
         web = web_port or _free_port()

@@ -15,7 +15,8 @@ h1 { font-size: 26px; margin: 0 0 6px; } h2 { font-size: 19px; margin: 36px 0 10
 code, pre { background: var(--code); border-radius: 4px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
 code { padding: 1px 5px; } pre { padding: 10px 12px; overflow-x: auto; }
 figure { margin: 22px 0; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-figure img { display: block; width: 100%; height: auto; }
+figure img, figure video { display: block; width: 100%; height: auto; }
+h3 { font-size: 16px; margin: 22px 0 8px; }
 figcaption { padding: 10px 14px; color: var(--ink); } .tabs { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
 .trees { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
 .trees pre { margin: 0; } .muted { color: var(--muted); }
@@ -27,10 +28,14 @@ ul { padding-left: 20px; } li { margin: 4px 0; }
 <h1>Composed robot viewer</h1>
 <p class="muted">robot_dashboards · 2026-11-29 · <code>robot_dashboards.robot_viewer</code></p>
 
+<p class="verdict"><b>Newest first:</b> the per-level viewer from round 2 is the next section. Below it is the first version, which is still available as <code>rv.save</code>, <code>rv.show</code> and <code>e001.py --one-page</code>.</p>
+<!--LEVELS-->
+
+<h2>The first version: one page per robot, tabs from the tree (this morning)</h2>
 <p class="verdict"><b>The default from the 2026-11-28 round is now the real viewer:</b> its tabs are built from the robot description tree (V2), each joint gets V1's big position, velocity and effort plots, and V1's Config tab is kept. Every backend of a run sits on the same plot. The proof runs on hardware_interface_agent's E001, with six backends of the CAN 11 pendulum, and on two multi-part bam_robot_descriptions descriptions. <b>Caveat:</b> the two multi-part cells have no recorded runs yet, so their backends are synthetic: one made-up command, lagged and noised.</p>
 
-<h2>Open it</h2>
-<pre>/home/bam/robot_dashboards/.venv/bin/python /home/bam/robot_dashboards/examples/robot_viewer/e001.py</pre>
+<h3>Open it</h3>
+<pre>/home/bam/robot_dashboards/.venv/bin/python /home/bam/robot_dashboards/examples/robot_viewer/e001.py --one-page</pre>
 <p>Add <code>--sources real,mujoco_twin</code> to pick a comparison tier, or <code>--save out.rrd</code> to write the page to a file. The multi-part cells open with <code>examples/robot_viewer/demo_cells.py fb_cell</code> or <code>grip_ur5e</code>.</p>
 <pre>from robot_dashboards import robot_viewer as rv
 rv.show(description, run)                         # description: RobotDescription | URDF path | component tree | Part

@@ -1,0 +1,48 @@
+<section id="levels">
+<h2>Update · one recording per level, a Contents page, tree tabs inside each group (round 2's V4 + V2)</h2>
+<p class="verdict"><b>The round-2 splice is now the viewer.</b> Every level of the hardware tree (a part, an arm, the cell) is its own recording. Its Rerun application id is its part type, so each robot_models Contract key has exactly one page layout. A Contents page links every level both by part type → part and by the description tree, and the links switch recordings in the real web viewer. Each group's recording opens on its own page, with one tab per child after it. Every page shows streams, status and health over time, the event stream, diagnostics and logs, settings as read back, and the contract with its utilities. <b>Caveats:</b> the links need the files served over http (the launcher does this); the viewer opens on a level of its own choosing, with Contents one click away under <code>contents_page</code>; and while files are still loading, the viewer can jump to a recording that just finished (all measured below). fb_cell's backends and channels are synthetic; E001's are real.</p>
+
+<figure id="hero"><video autoplay muted loop playsinline controls poster="media/composed-robot-viewer-2026-11-29/levels/hero-poster.jpg">
+<source src="media/composed-robot-viewer-2026-11-29/levels/hero.mp4" type="video/mp4">
+<img src="media/composed-robot-viewer-2026-11-29/levels/hero.gif" alt="Contents, then a servo, back, a camera, back, an arm and its tab">
+</video>
+<figcaption>Hero, recorded from the real Rerun 0.40 web viewer that the shipped launcher starts (headless Chrome, software rasterizer, played at <!--SPEED-->× speed). The path: Contents → Servos › l1 · front_left → ← → Cameras › overhead_camera → ← → Arms › front_left → its l1 tab → ←. Each click's active recording, as the viewer's own WebHandle reported it: <code><!--HANDLES--></code>. Viewer errors: <!--ERRORS--> (that is its GitHub release check, which the headless run blocks). <a href="media/composed-robot-viewer-2026-11-29/levels/hero.gif">GIF version</a>.</figcaption></figure>
+
+<h3>Open it</h3>
+<pre>/home/bam/robot_dashboards/.venv/bin/python /home/bam/robot_dashboards/examples/robot_viewer/levels.py fb_cell</pre>
+<p>Also <code>grip_ur5e</code> or <code>e001</code>. <code>--at front_right</code> launches at one level and gets the same pages. <code>--sources real,mujoco</code> picks a tier. <code>--no-browser</code> prints the URL instead of opening a browser. <code>--desktop</code> uses the native viewer. Ctrl+C stops both servers. From code:</p>
+<pre>site = rv.save_levels("out/", description, run, channels={"right/elbow": rv.Channels(diagnostics=..., logs=..., events=..., settings=...)})
+rv.serve("out/")</pre>
+
+<h3>The pages it navigates (stills from the same session)</h3>
+<!--STILLS-->
+
+<h3>Proved</h3>
+<ul>
+<li><b>Tests written first and committed failing</b> (<code>tests/test_robot_viewer_levels.py</code>, commit eee5e84). <code>test_contents_groups_parts_by_type_then_part</code> checks every level appears under its type and in the tree at its depth, and that each link resolves to that level's file, whose store id (read back by the Rerun CLI) is its type's application and its path. <code>test_adding_a_part_adds_its_page_and_contents_entries</code> checks a new part adds a page and two Contents entries with <code>PAGES</code> unchanged. <code>test_two_parts_of_one_type_share_one_page_layout</code> checks one application id and an identical layout, tab titles included. <code>test_every_page_carries_the_full_visibility_panels</code> checks every view of every page has data. Further tests cover launching alone matching launching inside, channels, group tabs, every Contract key having a page, and E001 with E002's records.</li>
+<li><b>The links work in the real web viewer.</b> After a full load, clicks on l1 · front_left, ←, shoulder · front_right, ← and front_left each switched to exactly that recording (WebHandle <code>get_active_recording_id</code>). The page is served by <code>rv.serve</code> itself.</li>
+<li><b>Not proved:</b> the desktop viewer's links (see Gaps).</li>
+</ul>
+
+<h3>Decided for you</h3>
+<ul>
+<li><b>Only <code>cell</code> pages draw the 3D.</b> The URDF is the whole description, one arm per source, about 3 MB. On every arm page it tripled what the viewer had to ingest, and the arm's 3D showed the whole cell anyway. The type decides its page, so the rule is one entry: <code>levels.THREE_D_TYPES</code>. To undo, add <code>"arm"</code>.</li>
+<li><b>A group's own tab is titled by its type (▣ arm), not its name.</b> Rerun keeps one blueprint per application, so two arms that share a page must share its titles too. The recording name and the contract panel say which arm it is.</li>
+<li><b>Child entity paths drop the parent's prefix</b> (<code>front_left_l1_joint</code> under <code>front_left</code> becomes <code>/part/l1</code>), so arms composed with <code>prefix</code> share one arm page.</li>
+<li><b>Contract facts come from robot_models when it is importable, and from a copy otherwise.</b> robot_dashboards does not depend on robot_models; <code>tests/test_robot_viewer_contract_copy.py</code> holds the copy equal to robot_models.</li>
+<li><b>Hyperspectral cubes come in through <code>save_levels(spectra=...)</code></b>, because robot_msgs has no cube stream (<code>ImageTrajectory</code> allows at most 4 channels).</li>
+<li><b>The ruler was fixed four times, every fix in its own commit with no assertion loosened:</b> 5f25ba1 (a name split that could never match), 5e794ac (compare tab titles too: stricter), aa723e6 (an unbuildable fixture) and the (a) heading count.</li>
+</ul>
+
+<h3>Gaps</h3>
+<ul>
+<li><b>Desktop viewer links are not proved.</b> Under <code>xvfb-run</code>, <code>--desktop</code> started its own native viewer on the served URLs, but the window drew black (no DRI3 or GPU in Xvfb), and the focus guard blocks <code>xdotool</code>, so nothing could be clicked. The web viewer is the proved surface. Found and fixed along the way: without <code>--new</code>, <code>rerun &lt;urls&gt;</code> handed the files to any viewer already listening on :9876.</li>
+<li><b>The viewer does not open on Contents.</b> Rerun 0.40 chose a level of its own every time. Neither putting Contents first or last, delaying it, nor the viewer's <code>#?app_id=</code> fragment changed that (all measured). Contents is one click away under <code>contents_page</code> in the Sources panel.</li>
+<li><b>Loading takes time, and can steal focus.</b> fb_cell's 18 files (about 21 MB) took over a minute to ingest under the headless software rasterizer. A click made while files are still arriving can land on a recording that just finished loading. On a GPU it should be faster, but that is not measured.</li>
+<li><b>Group data is duplicated.</b> A part's streams are in its own file and in every ancestor's, so the cell file is about 6 MB.</li>
+<li><b>The playhead is per recording.</b> It is not shared across levels (V4's known trade-off).</li>
+<li><b>A camera page's 2D framing is set before all frames arrive.</b> Double-click resets it.</li>
+<li><b>E002's Metrics records have no panel yet.</b></li>
+<li><b>The hyperspectral page is proved only on a test cube.</b> No real cube has been recorded.</li>
+</ul>
+</section>
