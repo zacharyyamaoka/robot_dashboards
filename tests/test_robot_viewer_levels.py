@@ -118,7 +118,7 @@ def _links(markdown: str, section: str) -> list[tuple[str, int, str, str]]:
     out, heading = [], ""
     for line in body.splitlines():
         if line.startswith("### "):
-            heading = line[4:].strip()
+            heading = line[4:].strip().split(" (")[0]  # "Servos (4)" -> "Servos"
         for label, url in re.findall(r"\[([^\]]+)\]\(([^)]+)\)", line):
             out.append((heading, len(line) - len(line.lstrip(" ")), label, url))
     return out
