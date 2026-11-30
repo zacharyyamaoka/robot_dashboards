@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Composed robot viewer</title>
+<style>
+:root { --bg: #fbfbfa; --ink: #1d1f23; --muted: #5d636e; --line: #e2e3e6; --card: #ffffff; --accent: #2f6fdd; --code: #f1f2f4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #141518; --ink: #e8e9ec; --muted: #9aa0ab; --line: #2b2e34; --card: #1b1d21; --accent: #7aa7ff; --code: #22252b; } }
+:root[data-theme="dark"] { --bg: #141518; --ink: #e8e9ec; --muted: #9aa0ab; --line: #2b2e34; --card: #1b1d21; --accent: #7aa7ff; --code: #22252b; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 16px 64px; }
+h1 { font-size: 26px; margin: 0 0 6px; } h2 { font-size: 19px; margin: 36px 0 10px; border-top: 1px solid var(--line); padding-top: 22px; }
+.verdict { font-size: 17px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); padding: 12px 16px; border-radius: 6px; }
+code, pre { background: var(--code); border-radius: 4px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+code { padding: 1px 5px; } pre { padding: 10px 12px; overflow-x: auto; }
+figure { margin: 22px 0; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+figure img { display: block; width: 100%; height: auto; }
+figcaption { padding: 10px 14px; color: var(--ink); } .tabs { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
+.trees { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.trees pre { margin: 0; } .muted { color: var(--muted); }
+ul { padding-left: 20px; } li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Composed robot viewer</h1>
+<p class="muted">robot_dashboards · 2026-11-29 · <code>robot_dashboards.robot_viewer</code></p>
+
+<p class="verdict"><b>The default from the 2026-11-28 round is now the real viewer:</b> its tabs are built from the robot description tree (V2), each joint gets V1's big position, velocity and effort plots, and V1's Config tab is kept. Every backend of a run sits on the same plot. The proof runs on hardware_interface_agent's E001, with six backends of the CAN 11 pendulum, and on two multi-part bam_robot_descriptions descriptions. <b>Caveat:</b> the two multi-part cells have no recorded runs yet, so their backends are synthetic: one made-up command, lagged and noised.</p>
+
+<h2>Open it</h2>
+<pre>/home/bam/robot_dashboards/.venv/bin/python /home/bam/robot_dashboards/examples/robot_viewer/e001.py</pre>
+<p>Add <code>--sources real,mujoco_twin</code> to pick a comparison tier, or <code>--save out.rrd</code> to write the page to a file. The multi-part cells open with <code>examples/robot_viewer/demo_cells.py fb_cell</code> or <code>grip_ur5e</code>.</p>
+<pre>from robot_dashboards import robot_viewer as rv
+rv.show(description, run)                         # description: RobotDescription | URDF path | component tree | Part
+rv.save("page.rrd", description, run, sources=("real", "mujoco_twin"))</pre>
+
+<h2>How the page composes</h2>
+<ul>
+<li><b>The tree comes from the description, never from a hand-written layout.</b> A component tree (<code>rd.components</code>, typed with sim2real's ids) is read as stated. A bam_robot_descriptions <code>RobotDescription</code> or a URDF is flat once <code>combine</code>/<code>prefix</code> has run, so the tree is read back from the kinematic tree. A group starts where two or more branches each drive two or more joints, such as two arms on a rack or three grippers on a hub. Finger joints at the end of a chain become a gripper. Actuators decide which joints count as driven, when the description has any.</li>
+<li><b>Each part kind has one stock view.</b> A servo gets position (every source plus the command), velocity, effort with its cap, and position minus the reference source. A gripper overlays its fingers. A conveyor shows belt speed, then travel. A camera shows one image panel per source. A group's view is built from its children: a grid when only leaves are below it, tabs when parts nest.</li>
+<li><b>Comparison overlay:</b> each source keeps one colour on every plot and in the 3D view. In 3D, every source draws its own arm on top of the others. When every source ran the same command, the command is plotted once, in yellow. The error plots subtract the reference source: <code>real</code> when it is there, otherwise one you name.</li>
+</ul>
+<div class="trees">
+<pre><b>E001</b> (pendulum_can11.urdf)
+<!--TREE:e001--></pre>
+<pre><b>fb_cell</b> (rack + 2 × bam_fb_arm_cad + drives + conveyor + camera)
+<!--TREE:fb_cell--></pre>
+<pre><b>grip_ur5e</b> (benchmark/grip.py as built)
+<!--TREE:grip--></pre>
+</div>
+
+<h2>What it looks like (the real Rerun 0.40 web viewer, headless)</h2>
+<!--FIGURES-->
+
+<h2>Decided for you</h2>
+<ul>
+<li><b>The viewer is a module, <code>robot_dashboards.robot_viewer</code>, not a registered dashboard.</b> Its input is a description plus a run, not robot_msgs messages for each tick, so the frozen dashboard contract does not apply to it. It has its own test, <code>tests/test_robot_viewer.py</code>, and that test checks the same thing the contract does: every view points at data. To undo, run <code>git revert</code> on the landing commit.</li>
+<li><b>The tree is duck-typed, so the public repo imports no description package.</b> bam_robot_descriptions is used only by the example scripts.</li>
+<li><b>The legend appears only on the first plot of a grid.</b> One legend per cell covered the curves. Colours mean the same thing across the whole page, and the Config tab lists them.</li>
+<li><b>E001's data comes from the box's own <code>tools/export_rerun.py</code> <code>dataset()</code>.</b> It is imported from the box's file, not copied, so the box's existing .rrd and this page read one source.</li>
+</ul>
+
+<h2>Gaps</h2>
+<ul>
+<li><b>No recorded runs exist yet for the multi-part cells.</b> Their real, mujoco and analytical backends are synthetic, made by applying lag, sag and noise to one command. The five-bar's passive joints (l2, c2) are not solved, so its 3D linkage does not close. The overhead camera's frames are a top-down drawing of the links, not a render.</li>
+<li><b>E001 does not use the description tree its own box built.</b> That tree is E003's PartTree input: rack → pendulum arm → can11, plus the link camera. Reading it needs bam_rack_twin and MuJoCo, so E001 uses the box's URDF, which gives one servo. The component-tree reader is tested on a stub of exactly that tree.</li>
+<li><b>Grippers and conveyors are recognised by joint name when the description carries no type.</b> The name patterns are finger, claw or jaw for a gripper and belt, conveyor or drum for a conveyor. A component tree states the type, so it needs no guessing.</li>
+<li>Not done: a hero video, IMU and force/torque views, a playhead "now" table (V3), and a live stream (<code>show</code> takes a finished run).</li>
+</ul>
+</main>
+</body>
+</html>

@@ -45,6 +45,25 @@ Each dashboard draws its types through [robot_msg_viz](https://github.com/zachar
 so a type looks the same in a dashboard and in `viz.show(msg)`. The use cases appear on robot_msg_viz's landing page,
 with a screenshot and Open in browser / Open on desktop buttons.
 
+## The robot viewer: tabs from the description, every backend overlaid
+
+`robot_dashboards.robot_viewer` builds one read-only Rerun page per robot. The URDF is on the left, with one arm per
+source. The tabs on the right are composed from the robot description: each part that nests other parts gets a tab
+built from its children's views. Each part kind has one stock view. A servo shows position, velocity, effort and
+error, command vs measured. A camera shows one image per source, a gripper shows its fingers overlaid, and a conveyor
+shows belt speed and travel. Each joint has a single plot that overlays every backend of a run (real, MuJoCo,
+analytical, twin, ...).
+
+```python
+from robot_dashboards import robot_viewer as rv
+rv.show(description, run)                                   # RobotDescription | URDF path | component tree | rv.Part
+rv.save("page.rrd", description, run, sources=("real", "mujoco_twin"))   # a comparison tier
+```
+
+`run` is a robot_msgs `compare.Run` with one `Recording` per source. Examples: `examples/robot_viewer/e001.py` covers
+every backend of the CAN 11 pendulum, and `examples/robot_viewer/demo_cells.py` covers the multi-part
+bam_robot_descriptions cells. Report: `reports/composed-robot-viewer-2026-11-29.html`.
+
 ## Bring your own data
 
 - **Convert to robot_msgs** and pass the messages; the `robot_msgs` adapter is the identity.
