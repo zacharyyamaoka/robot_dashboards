@@ -231,11 +231,11 @@ def test_every_page_carries_the_full_visibility_panels(site):
     seen = set()
     for level in site.levels:
         views = _own_page_views(level.blueprint())
-        named = {str(v.name).split(" (")[0]: v for v in views}
+        named = {str(v.name): v for v in views}
         for name, kind in PANELS.items():
             assert name in named, (level.path, sorted(named))
             assert isinstance(named[name], kind), (level.path, name, type(named[name]).__name__)
-        streams = [v for v in views if str(v.name).split(" (")[0] not in PANELS]
+        streams = [v for v in views if str(v.name) not in PANELS]
         assert streams, f"{level.path}: no data-stream view"
         contents = read(site.file_for(site.url(level)))
         for view in views:
