@@ -172,7 +172,18 @@ def test_adding_a_part_adds_its_page_and_contents_entries(tmp_path):
 
 
 def _layout(level) -> list[tuple[str, str, str]]:
-    return [(type(v).__name__, str(v.origin), str(v.name)) for v in views_in(level.blueprint())]
+    """Every container and view of a level's page: kind, name (tab titles included), origin. WHY containers too:
+    Rerun keeps ONE blueprint per application id, so two recordings that share one must agree on every title."""
+    out: list[tuple[str, str, str]] = []
+
+    def walk(node) -> None:
+        out.append((type(node).__name__, str(getattr(node, "name", "")), str(getattr(node, "origin", ""))))
+        for child in getattr(node, "contents", None) or []:
+            if isinstance(child, (rrb.Container, rrb.View)):
+                walk(child)
+
+    walk(level.blueprint().root_container)
+    return out
 
 
 def test_two_parts_of_one_type_share_one_page_layout(site):
@@ -257,7 +268,7 @@ def test_channels_reach_the_part_page(site):
 
 def test_a_group_recording_has_its_own_page_first_then_its_children(site):
     levels = {level.path: level for level in site.levels}
-    assert rv.tab_titles(levels["right"]) == ["▣ right", "shoulder", "elbow", "gripper", "wrist_camera"]
+    assert rv.tab_titles(levels["right"]) == ["▣ arm", "shoulder", "elbow", "gripper", "wrist_camera"]
     assert rv.tab_titles(levels[""])[:3] == ["▣ cell", "left", "right"]
     # inside the group's recording, a child's tab is the child's own page, rooted under the group
     paths = read(site.file_for(site.url(levels["right"]))).data_paths
