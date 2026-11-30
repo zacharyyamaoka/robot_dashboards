@@ -258,7 +258,7 @@ GRAVITY = np.array([0.0, 0.0, -9.81])
 # rough reflected inertia per joint (kg·m²), so efforts carry the accelerations too: sample numbers, not a UR5e model
 _INERTIA = np.array([2.0, 2.0, 0.6, 0.12, 0.12, 0.04])
 WARN_C = 60.0  # the sample monitor's drive-temperature warning (moteus boards start their own derate at 60 °C,
-#                robot_thermal docs/V1_RULE.md); a sample number, not a UR5e rating
+#                robot_thermal_performance docs/V1_RULE.md); a sample number, not a UR5e rating
 _TEMP0 = np.array([34.2, 41.6, 38.3, 44.1, 43.0, 58.9])  # °C at t = 0
 _TEMP_RATE = np.array([0.02, 0.06, 0.04, 0.05, 0.05, 0.30])  # °C/s: wrist_3 runs hot and crosses WARN_C at ~3.7 s
 
