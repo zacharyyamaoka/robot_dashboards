@@ -58,10 +58,12 @@ def _run(tree: Part, sources=("real", "mujoco")):
                    "servo_command": ServoCommandTrajectory(t=T, joint_names=tuple(joints), positions=np.sin(T)[:, None]
                                                            + np.arange(len(joints))[None, :])}  # fmt: skip
         for camera in cameras:
-            bands = 12 if camera == "sorter" else 3
-            streams[camera] = ImageTrajectory(t=T[::5], encoding="rgb8" if bands == 3 else "32FC1",
-                                              frames=np.full((len(T[::5]), 6, 8, bands), 30 * (i + 1),
-                                                             dtype=np.uint8 if bands == 3 else np.float32))  # fmt: skip
+            if camera == "sorter":  # a cube is no ImageTrajectory: its band image here, the cube in `_spectra`
+                streams[camera] = ImageTrajectory(t=T[::5], encoding="32FC1",
+                                                  frames=np.full((len(T[::5]), 6, 8), 0.1 * (i + 1), dtype=np.float32))
+                continue
+            streams[camera] = ImageTrajectory(t=T[::5], encoding="rgb8",
+                                              frames=np.full((len(T[::5]), 6, 8, 3), 30 * (i + 1), dtype=np.uint8))
         recordings[source] = streams
     return rv.run_of(recordings, titles={s: f"backend {s}" for s in sources})
 
@@ -85,10 +87,19 @@ def _channels() -> dict:
     }
 
 
+class _Cube:  # robot_models' SpectralFrame, duck-typed: (lines, pixels, bands) and the band centres in metres
+    def __init__(self, k: int) -> None:
+        self.data = np.random.default_rng(k).random((6, 8, 12)).astype(np.float32)
+        self.wavelengths = np.linspace(900e-9, 1700e-9, 12)
+
+
+SPECTRA = {"sorter": [(0.0, "real", _Cube(0)), (0.5, "real", _Cube(1))]}
+
+
 @pytest.fixture(scope="module")
 def site(tmp_path_factory):
     tree = _cell()
-    return rv.save_levels(tmp_path_factory.mktemp("levels"), tree, _run(tree), channels=_channels())
+    return rv.save_levels(tmp_path_factory.mktemp("levels"), tree, _run(tree), channels=_channels(), spectra=SPECTRA)
 
 
 def _store_id(path: Path) -> tuple[str, str]:
@@ -207,7 +218,7 @@ def test_two_parts_of_one_type_share_one_page_layout(site):
 
 def test_a_level_launched_alone_is_the_same_page_as_inside_the_cell(site, tmp_path):
     tree = _cell()
-    alone = rv.save_levels(tmp_path / "alone", tree, _run(tree), channels=_channels(), at="right")
+    alone = rv.save_levels(tmp_path / "alone", tree, _run(tree), channels=_channels(), spectra=SPECTRA, at="right")
     assert [level.path for level in alone.levels][0] == "right"
     inside = {level.path: level for level in site.levels}
     for level in alone.levels:
