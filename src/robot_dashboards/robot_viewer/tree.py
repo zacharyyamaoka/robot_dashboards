@@ -29,7 +29,12 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-KINDS = ("group", "servo", "camera", "gripper", "conveyor")
+KINDS = ("group", "servo", "camera", "gripper", "conveyor", "encoder")
+# WHY these: robot_models.interfaces.CONTRACTS keys (a part's page is keyed by its Contract), and the inner levels
+GROUP_TYPES = ("cell", "station", "arm", "group")
+CAMERA_TYPES = ("camera/rgb", "camera/rgbd", "camera/hyperspectral")
+DEFAULT_TYPE = {"servo": "servo", "camera": "camera/rgb", "gripper": "gripper", "conveyor": "conveyor",
+                "encoder": "encoder"}
 GRIPPER_WORDS = re.compile(r"finger|gripper|claw|jaw|knuckle")
 CONVEYOR_WORDS = re.compile(r"belt|conveyor|drum")
 CAMERA_SENSORS = ("camera", "rgbd")
@@ -38,10 +43,14 @@ CAMERA_SENSORS = ("camera", "rgbd")
 # an internal of its parent (a servo's motor, gearbox, driver, encoder) and lands in that part's config text.
 COMPONENT_KINDS = {
     "deployment": "group", "arm": "group", "rigid_body_chain": "group", "cell": "group", "group": "group",
-    "integrated_servo": "servo", "servo": "servo",
-    "gripper": "gripper", "conveyor": "conveyor",
+    "integrated_servo": "servo", "servo": "servo", "station": "group",
+    "gripper": "gripper", "conveyor": "conveyor", "encoder": "encoder",
     "camera": "camera", "depth_camera": "camera", "hyperspectral_camera": "camera",
 }  # fmt: skip
+# the type (Contract key / level type) each sim2real component type stands for
+COMPONENT_TYPES = {"deployment": "cell", "cell": "cell", "arm": "arm", "rigid_body_chain": "arm", "station": "station",
+                   "group": "group", "depth_camera": "camera/rgbd", "hyperspectral_camera": "camera/hyperspectral",
+                   "camera": "camera/rgb"}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -55,6 +64,9 @@ class Part:
     joint_types: Mapping[str, str] = field(default_factory=dict)  # joint -> revolute | continuous | prismatic
     frame: str = ""  # camera: the link it is mounted on
     config: tuple[tuple[str, str], ...] = ()  # (field, value) rows for the Config tab, never edited by the viewer
+    # its page's key: a robot_models Contract key for a part (servo, camera/rgbd, ...), cell / station / arm / group for
+    # an inner level; "" = derived (`type_of`)
+    type: str = ""
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -63,19 +75,23 @@ class Part:
         doubles = sorted({n for n in names if names.count(n) > 1})
         if doubles:
             raise ValueError(f"Part {self.name!r} has two children named {doubles}: a path must name one part")
+        allowed = GROUP_TYPES if self.kind == "group" else (CAMERA_TYPES if self.kind == "camera" else
+                                                            (DEFAULT_TYPE.get(self.kind),))  # fmt: skip
+        if self.type and self.type not in allowed:
+            raise ValueError(f"Part {self.name!r}: type {self.type!r} does not fit kind {self.kind!r} ({allowed})")
 
     @staticmethod
-    def group(name: str, *children: Part) -> Part:
-        """Compose by hand: ``Part.group("cell", arm, Part.camera("overhead"))``."""
-        return Part(name, "group", tuple(children))
+    def group(name: str, *children: Part, type: str = "") -> Part:
+        """Compose by hand: ``Part.group("cell", arm, Part.camera("overhead"), type="cell")``."""
+        return Part(name, "group", tuple(children), type=type)
 
     @staticmethod
     def servo(joint: str, joint_type: str = "revolute", name: str | None = None) -> Part:
         return Part(name or joint, "servo", joints=(joint,), joint_types={joint: joint_type})
 
     @staticmethod
-    def camera(name: str, frame: str = "") -> Part:
-        return Part(name, "camera", frame=frame)
+    def camera(name: str, frame: str = "", type: str = "") -> Part:
+        return Part(name, "camera", frame=frame, type=type)
 
     def walk(self, prefix: str = "") -> list[tuple[str, Part]]:
         """(path, part) for every node below this one, depth first; the root is not named in paths."""
@@ -126,7 +142,8 @@ def _from_components(rd: Any) -> Part:
                 rows.append((key, _text(value)))
         kept: list[Part] = []
         for child in children.get(c.id, []):
-            if kind_of(child) is None:  # an internal (motor, gearbox, ...): its rows join this part's config
+            # an internal (motor, gearbox, a servo's own encoder): its rows join this part's config
+            if kind_of(child) is None or (kind != "group" and kind_of(child) != "camera"):
                 rows.append((f"{child.id}", f"{child.type}" + (f" · {child.part}" if getattr(child, "part", None) else "")))
                 continue
             kept.append(build(child))
@@ -136,7 +153,8 @@ def _from_components(rd: Any) -> Part:
         elif kind == "gripper":
             joints = tuple(binds.get("joints", ()))
         return Part(str(c.id), kind, tuple(kept), joints=joints, joint_types={j: "revolute" for j in joints},
-                    frame=str(binds.get("frame", "")), config=tuple(rows))  # fmt: skip
+                    frame=str(binds.get("frame", "")), config=tuple(rows),
+                    type=COMPONENT_TYPES.get(str(c.type), "") if kind in ("group", "camera") else "")  # fmt: skip
 
     roots = children.get(None, [])
     if len(roots) == 1 and (kind_of(roots[0]) or "group") == "group":
@@ -287,7 +305,9 @@ def _from_kinematics(name: str, joints: list[_Joint], roots: list[str], actuator
         if str(getattr(sensor, "kind", "")) in CAMERA_SENSORS:
             rows = (("kind", str(sensor.kind)), ("frame", str(sensor.frame)), ("rate", f"{sensor.rate_hz:g} Hz"),
                     ("vertical FOV", f"{sensor.fovy_deg:g}°"), ("driver", str(getattr(sensor, "driver", "")) or "—"))
-            tree = _attach(tree, Part(str(sensor.name), "camera", frame=str(sensor.frame), config=rows), sensor.frame)
+            kind = "camera/rgbd" if str(sensor.kind) == "rgbd" else "camera/rgb"
+            tree = _attach(tree, Part(str(sensor.name), "camera", frame=str(sensor.frame), config=rows, type=kind),
+                           sensor.frame)  # fmt: skip
     return tree
 
 
@@ -324,6 +344,18 @@ def _attach(tree: Part, camera: Part, frame: str) -> Part:
             kids[i] = _attach(child, camera, frame)
             return replace(tree, children=tuple(kids))
     return replace(tree, children=(*tree.children, camera))
+
+
+def type_of(part: Part, root: bool = False) -> str:
+    """A level's type, the key of its page: the stated one, else a part's kind's Contract key; an inner level with no
+    stated type is an ``arm`` when nothing below it nests, else the ``cell`` at the root and a ``group`` inside."""
+    if part.type:
+        return part.type
+    if part.kind != "group":
+        return DEFAULT_TYPE[part.kind]
+    if not any(c.kind == "group" for c in part.children):
+        return "arm"
+    return "cell" if root else "group"
 
 
 # ── the one entry point ────────────────────────────────────────────────────────────────────────────────────────────

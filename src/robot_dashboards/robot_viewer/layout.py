@@ -121,8 +121,17 @@ def camera_view(path: str, part: Part, ctx: _Ctx, parent: str = "") -> rrb.Conta
                           name=name)  # fmt: skip
 
 
+def encoder_view(path: str, part: Part, ctx: _Ctx, parent: str = "") -> rrb.Container:
+    """An encoder only measures: its angle (every source), then its rate."""
+    pos, vel, _ = _units(part)
+    name = label(part.name, parent)
+    return rrb.Vertical(_plot(path, "position", f"{name} encoder · angle {pos} · every source", legend=True),
+                        _plot(path, "velocity", f"{name} · rate {vel}"), row_shares=[1.6, 1.0], name=name)
+
+
 STOCK_VIEWS: dict[str, Callable[..., rrb.Container]] = {
     "servo": servo_view, "camera": camera_view, "gripper": gripper_view, "conveyor": conveyor_view,
+    "encoder": encoder_view,
 }  # fmt: skip
 
 

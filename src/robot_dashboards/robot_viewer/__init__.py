@@ -7,6 +7,14 @@ one run overlaid on each joint's plots.
     rv.save("e001.rrd", rd, run, urdf="pendulum.urdf")      # the same page, blueprint inside
     rv.save(..., sources=("real", "mujoco_twin"))           # a comparison tier: calibrated twin vs real
 
+    site = rv.save_levels("out/", rd, run, channels={...})  # THE viewer (round 2026-11-29, V4 + V2): one recording per
+    rv.serve("out/")                                        # level, a Contents page, V2's tabs inside each group (levels.py)
+
+Two ways to look at one run. ``save_levels`` / ``serve`` (levels.py, pages.py, channels.py) write one recording per level
+of the hardware tree, its application id its part type (one page per robot_models Contract key), with full visibility on
+every page (streams, status/health, events, diagnostics/logs, settings, contract and utilities) and a Contents page
+linking every level by part type → part and by the tree. ``save`` / ``show`` below are the earlier single page.
+
 ``rd`` is any description `parts_of` reads (a RobotDescription, a URDF path, a component tree, or a `Part`); ``run`` is
 a robot_msgs ``compare.Run``: one ``Recording`` per source (``real``, ``mujoco_twin``, ``analytical``, ...), each with
 its streams (``ServoStateTrajectory`` / ``JointTrajectory`` measured, ``ServoCommandTrajectory`` commanded,
@@ -50,8 +58,13 @@ from robot_dashboards.robot_viewer.layout import label as _label
 from robot_dashboards.robot_viewer.layout import tab_names as _tab_names
 from robot_dashboards.robot_viewer.tree import Part, parts_of
 
-__all__ = ["Part", "Sources", "blueprint", "joints_without_view", "parts_of", "run_of", "save", "show", "sources_of",
-           "tab_names"]
+# the per-level viewer (levels.py): one recording per level, a Contents page, V2's tabs inside a group
+from robot_dashboards.robot_viewer.channels import Channels  # noqa: E402
+from robot_dashboards.robot_viewer.pages import PAGES, application_id_of  # noqa: E402
+
+__all__ = ["PAGES", "Channels", "Level", "Part", "Site", "Sources", "application_id_of", "blueprint", "family_title",
+           "joints_without_view", "levels", "parts_of", "run_of", "save", "save_levels", "serve", "show", "sources_of",
+           "tab_names", "tab_titles"]
 
 DEG = 180.0 / np.pi
 # One colour per source, the same on every plot and arm. WHY these: the first four are hardware_interface_agent's E001
@@ -409,3 +422,5 @@ def joints_without_view(description: Any, run: Any) -> list[str]:
     return sorted(seen - shown)
 
 
+from robot_dashboards.robot_viewer.levels import Level, Site, family_title, levels, save_levels, tab_titles  # noqa: E402
+from robot_dashboards.robot_viewer.serve import serve  # noqa: E402
