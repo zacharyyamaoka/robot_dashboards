@@ -138,7 +138,7 @@ def test_every_dashboard_is_a_layout_and_none_is_hidden(runs):
     keys = {lay.key for lay in layouts.available()}
     assert {board.key for board in dash.all_dashboards()} <= keys
     assert {"composed_robot", "joint_tracking", "events_timeline", "raw_topics"} <= keys
-    assert {"trajectory_coverage", "dataset_report", "model_page", "runs_workbench"} <= keys  # other packages' views
+    assert {"trajectory_coverage", "dataset_report", "robot_tree", "runs_workbench"} <= keys  # other packages' views
     for lay in layouts.available():
         if lay.adapter:
             assert lay.adapter.startswith(("needs adapter", "not run data")), lay.key

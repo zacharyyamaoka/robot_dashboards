@@ -161,10 +161,10 @@ OTHER_VIEWS = (
     ("comparison_report", "A/B comparison report", "traj_compare.report",
      "needs adapter: builds from a traj_compare Comparison of Situations"),
     ("grasp_coverage", "Grasp coverage", "traj_compare.grasp_coverage", "needs adapter: needs a GraspPose topic + outcomes"),
-    ("model_page", "Model-tree pages", "robot_model_viz",
-     "needs adapter: takes a Node tree (facility → servo); run.json does not name the hardware tree yet"),
-    ("robot_viewer_levels", "Robot viewer, per level", "robot_dashboards.robot_viewer.save_levels",
-     "needs adapter: one recording per level with a Contents page; needs the part tree + channels per run"),
+    ("robot_tree", "Robot tree (per level)", "robot_model_viz.rerun.save_levels / robot_model_viz.foxglove.export",
+     "needs adapter: robot_model_viz's per-level pages take a Node tree, and run.json does not name its hardware "
+     "tree yet (node_of(run) waits on that field); its Foxglove layout is written through the same "
+     "robot_msg_viz.foxglove_layout"),
     ("deployments_workbench", "Deployments workbench", "sim2real.deployments_page",
      "needs adapter: reads campaign scorecards, not run folders"),
     ("calibration_result", "Calibration result", "sim2real.result", "needs adapter: shows a CalibrationResult (an output of calibrate())"),
