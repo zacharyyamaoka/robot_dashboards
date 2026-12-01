@@ -117,3 +117,36 @@ def test_a_cached_blueprint_is_put_back_after_editing_and_never_copied():
         assert all(o.startswith("/sim2real_arm") or "3D" in str(v.class_identifier)
                    for v, o in zip(rerun_catalog._views(page.root_container), [v.origin for v in rerun_catalog._views(page.root_container)]))
     assert [v.origin for v in rerun_catalog._views(dash.get("sim2real_arm").renderer("rerun").blueprint().root_container)] == before
+
+
+def test_sim_to_real_registers_the_layout_built_from_its_inputs_with_a_tab_per_real_run(runs):
+    """sim2real_arm builds its layout from its inputs and sends it; the catalog keeps that one (a tab named after the
+    real run), not the dashboard's fixed sample (pick_0.5x, pick_0.75x, pick_1x)."""
+    import rerun as rr
+
+    import robot_dashboards as dash
+    from robot_dashboards.layouts.usecases import sim2real_arm_ticks
+    from robot_dashboards.viewers.rerun import _write
+
+    root, ids = runs
+    pair = rerun_catalog._real_and_sim(catalog.entries([root]))
+    assert pair is not None
+    writer = rerun_catalog._Writer(rr.RecordingStream("t"), "sim2real_arm")
+    _write(writer, dash.get("sim2real_arm").renderer("rerun"), sim2real_arm_ticks(list(pair)))
+    assert writer.sent is not None
+    page = rerun_catalog.prune_blueprint(rerun_catalog.prefix_blueprint(writer.sent, "sim2real_arm"), writer.written)
+    names = [getattr(c, "name", None) for c in page.root_container.contents]
+    assert "plan a real" in names and not any(str(n).startswith("pick_") for n in names)
+
+
+def test_the_robot_tree_is_a_per_run_layout_with_each_servos_data(runs, tmp_path):
+    root, ids = runs
+    plan = rerun_catalog.sync([root], tmp_path / "cat")
+    assert "robot_tree" in [lay["key"] for lay in plan.layouts["cell"]]
+    found = read(tmp_path / "cat" / "cell" / f"{ids['real']}.rrd")
+    tree = [p for p in found.data_paths if p.startswith("/robot_tree/")]  # under its own root
+    assert any(p.endswith("/status") for p in tree)
+    # robot_model_viz 08059a6: node_of reads /servo/state + /servo/command by name[] onto each servo level
+    for joint in UR5E:
+        assert any(p.endswith(f"/{joint}/positions/measured") for p in tree), joint
+        assert any(p.endswith(f"/{joint}/positions/command") for p in tree), joint

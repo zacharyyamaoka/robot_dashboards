@@ -77,7 +77,7 @@ non-null flags, and 0.44 rejected those layouts silently, showing "Heuristic". E
 from the real drop-down while the viewer's validation messages are read.</p>
 <div class="grid2">
 {fig("90-robot-tree", "Robot tree (per level): Contents, then one tab per level by breadcrumb (robot › arm › each servo).")}
-{fig("91-robot-tree-servo", "A servo level: its config from the URDF (limits, max velocity, max effort), its status and logs. UNKNOWN because node_of reads /joints/<name> topics and these runs record /servo/state (reported to robot_model_viz's session).")}
+{fig("91-robot-tree-servo", "A servo level (arm › elbow_joint): command over measured position and velocity in degrees, effort, tracking error, the config from the URDF and its source topic. Status UNKNOWN only because the run has no health topic, and it says so.")}
 {fig("92-sim2real-run-tab", "Sim-to-real arm: the tab for the real run it compared (envelope, every stream compared), built by the dashboard from its inputs.")}
 </div>
 <h3>Every registered layout, picked from the real drop-down (0.44 web viewer)</h3>
@@ -95,10 +95,12 @@ from the real drop-down while the viewer's validation messages are read.</p>
   <li><b>Robot tree, catalog only:</b> the levels viewer's Contents links name <code>serve_levels</code>' page files.
   In the catalog its own tab strip is the navigation, so Contents is a plain list.</li>
 </ul>
-<h3>Left</h3>
-<ul><li>The tree's servo pages have no position or velocity yet: <code>node_of</code> builds servos from
-<code>/joints/&lt;name&gt;</code> topics, and these runs log <code>/servo/state</code>. That fix belongs in robot_model_viz
-(reported). The catalog drops the empty plots meanwhile.</li></ul>
+<h3>Follow-up</h3>
+<ul><li>The tree's servo pages were empty at first: <code>node_of</code> read only <code>/joints/&lt;name&gt;</code>. I
+reported it, and robot_model_viz <code>08059a6</code> now splits <code>/servo/state</code> and <code>/servo/command</code>
+by <code>name[]</code> onto each servo (still above). The test asserts each servo's measured and commanded position.
+Meanwhile, the round-5 to round-6 edit had dropped two of my own tests (sim-to-real's input layout, the robot tree). Both
+are restored.</li></ul>
 </section>
 """
 
