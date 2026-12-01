@@ -65,7 +65,8 @@ def round5_section() -> str:
     return f"""
 <section class="update">
 <h2>Update (round 5): coverage and sim-to-real in the catalog; traj_compare's dataset views read run folders</h2>
-<p class="verdict"><b>Built and landed.</b></p>
+<p class="verdict"><b>Built and landed</b> on robot_dashboards <code>main</code> @ <code>7170969</code>, then
+<code>4dcc416</code> (no empty tabs, chart gaps, units), with robot_msg_viz <code>b014480</code>.</p>
 <ul>
   <li><b>Multi-run layouts:</b> each multi-run dataset's drop-down now holds three layouts: <b>Every run overlaid</b> ★,
   <b>Trajectory coverage</b>, and <b>Sim-to-real arm (real vs mujoco)</b>, the last only where a target has a real run and
