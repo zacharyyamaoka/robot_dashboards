@@ -210,3 +210,19 @@ def test_a_run_folder_alone_is_that_run_only(runs):
     root, ids = runs
     folder = next(root.glob(f"*/{ids['sim']}"))
     assert [e.run_id for e in catalog.entries([folder])] == [ids["sim"]]
+
+
+def test_the_catalog_json_lists_every_run_with_chunks_links_and_events_on_its_clock(runs, tmp_path):
+    root, ids = runs
+    app = start([root], port=0, cache=tmp_path / "cache" / "viewer", lichtblick_home=False)
+    try:
+        doc = _call(app, "/api/catalog.json?layout=joint_tracking")
+        assert doc["schema"] == "robot-dashboard-catalog/1" and doc["layout"] == "joint_tracking"
+        by_id = {r["id"]: r for r in doc["runs"]}
+        assert set(by_id) == set(ids.values())
+        real = by_id[ids["real"]]
+        assert real["chunk_urls"] and all(u.startswith(app.url.rstrip("/") + "/runs/") for u in real["chunk_urls"])
+        assert real["foxglove_link"].startswith("foxglove://open?ds=remote-file&ds.url=")
+        assert [(e["name"], e["t"]) for e in real["events"]] == [("segment", 0.0), ("fault", 0.7)]  # the run's clock
+    finally:
+        app.stop()

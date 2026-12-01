@@ -13,6 +13,7 @@ Endpoints (127.0.0.1 only; standard library HTTP):
     GET  /api/foxglove?runs=a&layout=k   writes the Foxglove layout JSON for one run -> {layout, mcaps, argv}
     POST /api/open-in-foxglove?runs=a&layout=k   the same, then Foxglove desktop on the run's chunks (&dry=1: no launch)
     GET  /api/sources                    roots, opened folders/files and live connections
+    GET  /api/catalog.json               every run with its chunk URLs, deep links and events (the Foxglove Run browser)
     POST /api/sources {path} | {url}     open a run folder, a root, .mcap file(s), or a live connection (Rerun / Foxglove)
     GET  /rrd/<key>.rrd                  a built page (CORS on: the Rerun web viewer fetches it from its own origin)
     GET  /runs/<run_id>/<file>           a run's own files, read-only, with HTTP Range + CORS (Foxglove's remote-file source)
@@ -250,6 +251,35 @@ class Handler(http.server.BaseHTTPRequestHandler):
             extra["Content-Range"] = f"bytes {start}-{end}/{size}"
         return self._send(status, body, "application/octet-stream", extra)
 
+    def _catalog(self, layout_key: str) -> dict:
+        """Every run as the Foxglove Run browser panel lists it: what it is, its chunks over HTTP, its deep links (with
+        this layout written beside them), and its events on the run's own clock (run/1.2: events.jsonl is epoch)."""
+        base = f"http://{self.app.host}:{self.app.port}"
+        layout = layouts.get(layout_key)
+        out = []
+        for entry in catalog.entries(self.app.roots):
+            row = catalog.row(entry)
+            chunks = [f"{base}/runs/{entry.run_id}/{Path(f['path']).name}" for f in entry.manifest.get("files", [])
+                      if f.get("format") == "mcap"] or [f"{base}/runs/{entry.run_id}/{p.name}"
+                                                        for p in sorted(entry.path.glob("run*.mcap"))]  # fmt: skip
+            owner = entry.manifest.get("deployment") or entry.manifest.get("robot") or entry.run_id
+            layout_url = f"{base}/foxglove/layouts/{owner}.{layout.key.replace(':', '_')}.json"
+            epoch = float(entry.manifest.get("t0_epoch") or 0.0)
+            events = []
+            events_file = entry.path / "events.jsonl"
+            if events_file.is_file():
+                for line in events_file.read_text().splitlines():
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    events.append({"name": event.get("name"), "t": round(float(event.get("start", 0.0)) - epoch, 3),
+                                   "fields": event.get("fields") or {}})  # fmt: skip
+            out.append({k: row[k] for k in ("id", "name", "deployment", "robot", "backend", "kind", "status", "started",
+                                            "duration_s", "fault")} | {"chunk_urls": chunks, "events": events,
+                       **render.foxglove_links(chunks, layout_url, lichtblick=self.app.lichtblick_url)})  # fmt: skip
+        return {"schema": "robot-dashboard-catalog/1", "layout": layout.key, "runs": out}
+
     def _foxglove(self, query: dict) -> dict:
         selected = self._runs(query)
         if len(selected) != 1:
@@ -297,6 +327,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                    "layouts": [lay.as_json(info) for lay in layouts.available()]})  # fmt: skip
             if route == "/api/sources":
                 return self._json({"sources": self.app.source_list()})
+            if route == "/api/catalog.json":
+                return self._json(self._catalog(query.get("layout", [layouts.DEFAULT])[0]))
             if route == "/api/foxglove":
                 return self._json({"ok": True, **self._foxglove(query)})
             if route == "/api/viewer":
