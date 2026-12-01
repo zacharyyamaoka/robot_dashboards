@@ -110,7 +110,7 @@ def test_the_validator_fails_on_each_broken_rule(runs):
         leaf = leaf["first"]
     del missing["configById"][leaf]
     assert any("has no config" in p for p in foxglove.validate(missing))
-    assert any("not in the run" in p for p in foxglove.validate(doc, {"/other"}))
+    assert any("not in the data" in p for p in foxglove.validate(doc, {"/other"}))
     bad = json.loads(json.dumps(doc))
     bad["configById"][leaf]["paths"][0]["value"] = "servo state position"
     assert any("does not parse" in p for p in foxglove.validate(bad))
