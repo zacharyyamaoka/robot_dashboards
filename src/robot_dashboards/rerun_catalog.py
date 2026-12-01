@@ -193,6 +193,7 @@ def _log_use_cases(rec: Any, entry: Any, wanted: Sequence[str] = USE_CASES) -> d
         writer = _Writer(rec, key)
         _write(writer, dash.get(key).renderer("rerun"), ticks)
         done[key] = writer.world
+        done[f"{key}#written"] = writer.written
     return done
 
 
@@ -258,15 +259,17 @@ class _Writer:
         self._rec = rec
         self._root = None if root is None else "/" + root.strip("/")
         self.world: set[str] = set()
+        self.written: set[str] = set()  # every entity path it wrote (after moving): `prune_blueprint` drops views of none
 
     def _path(self, path: Any) -> str:
         text = "/" + str(path).lstrip("/") if str(path) else "/"
         if (found := _world_root(text)) is not None:
             self.world.add(found)
+            self.written.add(text)
             return text
-        if self._root is None:
-            return text
-        return self._root if text == "/" else f"{self._root}{text}"
+        moved = text if self._root is None else (self._root if text == "/" else f"{self._root}{text}")
+        self.written.add(moved)
+        return moved
 
     def send_blueprint(self, *args: Any, **kwargs: Any) -> None:
         return None
@@ -307,8 +310,14 @@ def _views(node: Any):
 
 
 def prefix_blueprint(blueprint: Any, root: str) -> Any:
-    """`blueprint` (in place) with every non-3D view's origin and absolute contents under `/<root>` (as `_Writer`
-    moved its data); 3D views keep theirs (/world is shared) for `narrow_3d`."""
+    """A COPY of `blueprint` with every non-3D view's origin and absolute contents under `/<root>` (as `_Writer` moved
+    its data); 3D views keep theirs (/world is shared) for `narrow_3d`.
+
+    WHY a copy: dashboards cache their blueprint object (functools.cache); edited in place, the second dataset of one
+    sync got `/robot_state/robot_state/...` (found 2026-11-30 by a test that ran after another)."""
+    import copy
+
+    blueprint = copy.deepcopy(blueprint)
     root = "/" + root.strip("/")
     for view in _views(getattr(blueprint, "root_container", blueprint)):
         if "3D" in str(view.class_identifier):
@@ -317,6 +326,47 @@ def prefix_blueprint(blueprint: Any, root: str) -> Any:
             view.origin = _move(view.origin, root)
         if isinstance(view.contents, (list, tuple)):
             view.contents = [_move(c, root) if isinstance(c, str) else c for c in view.contents]
+    return blueprint
+
+
+def _bases(view: Any) -> list[str]:
+    """The entity subtrees a view draws: its contents' include rules (`$origin` resolved, `/**` dropped)."""
+    origin = view.origin if isinstance(view.origin, str) else "/"
+    contents = view.contents if isinstance(view.contents, (list, tuple)) else [view.contents or "$origin/**"]
+    found = []
+    for rule in contents:
+        if not isinstance(rule, str) or rule.startswith("- "):
+            continue
+        body = rule[2:] if rule.startswith("+ ") else rule
+        body = body.replace("$origin", origin.rstrip("/") or "")
+        found.append(body.removesuffix("/**").removesuffix("/*") or "/")
+    return found
+
+
+def prune_blueprint(blueprint: Any, written: set[str]) -> Any:
+    """`blueprint` (in place) without the views that draw nothing this page wrote, nor the containers that leaves empty.
+
+    WHY (2026-11-30): a dashboard's fixed blueprint is built from its own sample; sim2real_arm's has a tab per sample run
+    (pick_0.5x, pick_0.75x, pick_1x) that a real run never fills. A tab with nothing in it is not shipped."""
+
+    def draws(view: Any) -> bool:
+        if "3D" in str(view.class_identifier):
+            return any(w.startswith("/world") for w in written)
+        for base in _bases(view):
+            if base == "/" or any(w == base or w.startswith(base.rstrip("/") + "/") for w in written):
+                return True
+        return False
+
+    def keep(node: Any) -> bool:
+        if hasattr(node, "class_identifier"):
+            return draws(node)
+        children = [c for c in (getattr(node, "contents", None) or []) if isinstance(c, str) or keep(c)]
+        node.contents = children
+        if hasattr(node, "active_tab") and isinstance(getattr(node, "active_tab", None), int):
+            node.active_tab = None
+        return bool(children)
+
+    keep(getattr(blueprint, "root_container", blueprint))
     return blueprint
 
 
@@ -393,6 +443,8 @@ def blueprints(entries: Sequence[Any], out_dir: Path, use_cases: Sequence[str] =
         page = prefix_blueprint(dash.get(key).renderer("rerun").blueprint(), key)
         if worlds.get(key):
             narrow_3d(page, worlds[key])
+        if worlds.get(f"{key}#written"):
+            prune_blueprint(page, worlds[f"{key}#written"])
         page.save(APP, str(target))
         written.append({"key": key, "name": TITLES[key], "path": str(target.resolve()), "default": False})
     return written
@@ -466,7 +518,8 @@ def multi_rrd(target: str, entries: Sequence[Any], out: Path) -> tuple[Path, lis
 
         writer = _Writer(rec, "sim2real_arm")
         _write(writer, dash.get("sim2real_arm").renderer("rerun"), sim2real_arm_ticks(list(pair)))
-        sim_page = prefix_blueprint(dash.get("sim2real_arm").renderer("rerun").blueprint(), "sim2real_arm")
+        sim_page = prune_blueprint(prefix_blueprint(dash.get("sim2real_arm").renderer("rerun").blueprint(),
+                                                    "sim2real_arm"), writer.written)  # fmt: skip
         pages.append(("sim2real_arm", f"Sim-to-real arm ({pair[0].manifest.get('backend')} vs "
                       f"{pair[1].manifest.get('backend')}, multi-run)", sim_page, writer.world))  # fmt: skip
     rec.flush()

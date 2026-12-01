@@ -87,6 +87,29 @@ def test_the_multi_run_recording_holds_coverage_and_sim_to_real(runs, tmp_path):
     assert plan.layouts[name][0]["default"] and "real vs mujoco" in plan.layouts[name][2]["name"]
     found = read(next((tmp_path / "cat" / name).glob("*.rrd")))
     assert "/coverage/summary" in found.data_paths
-    assert {f"/coverage/q/{j}" for j in UR5E} <= found.data_paths and {f"/coverage/q_qd/{j}" for j in UR5E} <= found.data_paths
+    assert {f"/coverage/q/{j}/samples_per_bin" for j in UR5E} <= found.data_paths
+    assert {f"/coverage/q_qd/{j}" for j in UR5E} <= found.data_paths and "/coverage/growth/visited_pct_of_q_qd_cells" in found.data_paths
     assert any(p.startswith("/sim2real_arm/") for p in found.data_paths)  # its own root in the combined recording
     assert all(Path(lay["path"]).is_file() for lay in plan.layouts[name])
+
+
+def test_views_that_draw_nothing_written_are_pruned():
+    """sim2real_arm's fixed blueprint has a tab per SAMPLE run (pick_0.5x …); over real runs they would be empty."""
+    import robot_dashboards as dash
+
+    page = rerun_catalog.prefix_blueprint(dash.get("sim2real_arm").renderer("rerun").blueprint(), "sim2real_arm")
+    written = {"/sim2real_arm/sim2real_arm/answer", "/sim2real_arm/notes/sim2real_arm", "/world/real_arm/robot"}
+    rerun_catalog.prune_blueprint(page, written)
+    names = [getattr(c, "name", None) for c in page.root_container.contents]
+    assert not any(str(n).startswith("pick_") for n in names) and names  # the sample's run tabs are gone, the rest stays
+    assert "Across runs · every stream" in names
+
+
+def test_prefixing_never_edits_a_dashboards_cached_blueprint():
+    import robot_dashboards as dash
+
+    cached = dash.get("sim2real_arm").renderer("rerun").blueprint()
+    before = [v.origin for v in rerun_catalog._views(cached.root_container)]
+    rerun_catalog.prefix_blueprint(cached, "sim2real_arm")
+    rerun_catalog.prefix_blueprint(dash.get("sim2real_arm").renderer("rerun").blueprint(), "sim2real_arm")
+    assert [v.origin for v in rerun_catalog._views(dash.get("sim2real_arm").renderer("rerun").blueprint().root_container)] == before

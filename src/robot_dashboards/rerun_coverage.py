@@ -21,6 +21,10 @@ import rerun as rr
 import rerun.blueprint as rrb
 
 ROOT = "/coverage"
+# WHY gaps, a named series, units in the title: Zach's chart rule (bar gaps, a legend per colour, the axis says its unit)
+GAP = 0.8  # each bar's width as a share of its slot
+GROWTH = (95, 170, 200)
+SAMPLES = (90, 150, 255)
 
 
 def _part(text: str) -> str:
@@ -58,8 +62,9 @@ def log_coverage(rec: Any, payload: Mapping[str, Any], root: str = ROOT) -> None
     rec.log(f"{root}/summary", rr.TextDocument(_numbers_markdown(payload), media_type=rr.MediaType.MARKDOWN), static=True)
     growth = (payload.get("growth") or {}).get("visited_pct") or []
     if growth:
-        rec.log(f"{root}/growth", rr.BarChart(np.asarray(growth, dtype=np.float64),
-                                              abscissa=np.arange(1, len(growth) + 1, dtype=np.float64)), static=True)  # fmt: skip
+        rec.log(f"{root}/growth/visited_pct_of_q_qd_cells", rr.BarChart(
+            np.asarray(growth, dtype=np.float64), abscissa=np.arange(1, len(growth) + 1, dtype=np.float64),
+            widths=np.full(len(growth), GAP), color=GROWTH), static=True)  # fmt: skip
     for joint in payload.get("joints") or []:
         name = joint["name"]
         for signal in ("q", "qd"):
@@ -70,9 +75,9 @@ def log_coverage(rec: Any, payload: Mapping[str, Any], root: str = ROOT) -> None
             scale, _ = _display(payload, joint, signal)
             width = (high - low) / bins
             centres = (low + width * (np.arange(bins) + 0.5)) * scale
-            rec.log(f"{root}/{signal}/{_part(name)}", rr.BarChart(np.asarray(hist["counts"], dtype=np.float64),
-                                                                    abscissa=centres, widths=np.full(bins, width * scale)),
-                    static=True)  # fmt: skip
+            rec.log(f"{root}/{signal}/{_part(name)}/samples_per_bin", rr.BarChart(
+                np.asarray(hist["counts"], dtype=np.float64), abscissa=centres, widths=np.full(bins, width * scale * GAP),
+                color=SAMPLES), static=True)  # fmt: skip
         plane = ((payload.get("planes") or {}).get(name) or {}).get("q_qd")
         if plane:
             shape = tuple(int(s) for s in plane["shape"])
@@ -90,13 +95,19 @@ def coverage_blueprint(payload: Mapping[str, Any], root: str = ROOT) -> rrb.Cont
         views = []
         for joint in joints:
             _, unit = _display(payload, joint, signal if signal != "q_qd" else "q")
-            title = f"{joint['name']} · {label}" + (f" ({unit})" if signal != "q_qd" else " (cells visited)")
-            views.append(view(origin=f"{root}/{signal}/{_part(joint['name'])}", name=title))
+            if signal == "q_qd":
+                title = f"{joint['name']} · samples per cell (x: position, y: velocity)"
+                views.append(view(origin=f"{root}/{signal}/{_part(joint['name'])}", name=title))
+            else:
+                title = f"{joint['name']} · samples per bin (x: {label.split()[0]}, {unit})"
+                views.append(view(origin=f"{root}/{signal}/{_part(joint['name'])}", name=title,
+                                  plot_legend=rrb.PlotLegend(visible=True)))  # fmt: skip
         return rrb.Grid(*views, grid_columns=3, name=label)
 
     summary = rrb.Horizontal(
         rrb.TextDocumentView(origin=f"{root}/summary", name="Coverage: the numbers"),
-        rrb.BarChartView(origin=f"{root}/growth", name="Visited % of the q-qd plane after each run"),
+        rrb.BarChartView(origin=f"{root}/growth", name="Visited, % of q×qd cells (y) after each run added (x)",
+                         plot_legend=rrb.PlotLegend(visible=True)),
         name="Summary")  # fmt: skip
     return rrb.Tabs(summary, grid("q", rrb.BarChartView, "position samples"),
                     grid("qd", rrb.BarChartView, "velocity samples"),

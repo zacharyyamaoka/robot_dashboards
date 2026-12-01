@@ -82,7 +82,7 @@ Headless, played at 7×.</p>
 <div class="grid2">
 {fig("70-dropdown-every-layout", "A multi-run dataset's drop-down: Every run overlaid ★, Trajectory coverage (multi-run), Sim-to-real arm (real vs mujoco, multi-run).")}
 {fig("71-layout-coverage", "Trajectory coverage: traj_compare.coverage's numbers and how the visited share of the q-qd plane grew run by run; tabs with each joint's position and velocity histograms (degrees) and the position × velocity cells.")}
-{fig("71-layout-sim-to-real", "Sim-to-real arm: robot_dashboards' use case on the real run closest in length to the sim run. The answer first (does the sim beat the plan?), then every stream.")}
+{fig("71-layout-sim-to-real", "Sim-to-real arm: robot_dashboards' use case on the real run closest in length to the sim run. The answer first (does the sim beat the plan?), then every stream; the sample's empty per-run tabs pruned.")}
 {fig("60-app-dataset-report", "In the app: traj_compare's dataset report over 5 UR5e runs read from run folders (mujoco 0.70° worst-joint RMS vs real 1.87°).")}
 {fig("61-app-runs-workbench", "In the app: traj_compare's runs workbench over the same runs (Overview, League, Config × dataset, Targets, Runs).")}
 </div>
@@ -93,9 +93,12 @@ Headless, played at 7×.</p>
   numbers. Runs are named "name · backend · time", not traj_compare's default <code>traj_&lt;i&gt;</code>.</li>
   <li><b>Sim-to-real</b> is logged into the combined recording under its own root, like the per-run dashboards. It pairs
   the sim run with the finished real run closest to it in length, never a fault dump or a calibration. (The first try
-  paired the 150 s soak with a 3 s sim run.) One limit: sim2real_arm's layout is fixed from its own sample, so its
-  per-run tabs (<code>pick_0.5x…</code>) stay empty. The Answer and Across-runs tabs draw these runs. The fix belongs in
-  that dashboard: a layout built from its inputs, as trajectory_comparison's already is.</li>
+  paired the 150 s soak with a 3 s sim run.) Its layout is fixed from its own sample, with one tab per sample run
+  (<code>pick_0.5x…</code>) that real runs never fill. The catalog drops every view that draws nothing the page wrote
+  (<code>prune_blueprint</code>), so it ships the Answer and Across-runs tabs only, never an empty tab. A per-run tab
+  for real runs needs that dashboard to build its layout from its inputs, as trajectory_comparison does: not done.</li>
+  <li><b>Charts:</b> coverage's bars have gaps, a named series in the legend, and units in every title
+  ("Visited, % of q×qd cells (y) after each run added (x)", "samples per bin (x: position, deg)").</li>
   <li><b>The traj_compare adapter</b> (<code>traj_compare_views.py</code>): a run's command is the reference, and its
   measured joints are one series named by its backend. Its tags, kind and backend become traj_compare tags. All run
   pages are built up front, so the dashboard serves them statically. It reads through the dashboard's own reader rather

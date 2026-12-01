@@ -157,7 +157,8 @@ OTHER_VIEWS = (
     ("comparison_report", "A/B comparison report", "traj_compare.report",
      "needs adapter: builds from a traj_compare Comparison of Situations"),
     ("grasp_coverage", "Grasp coverage", "traj_compare.grasp_coverage", "needs adapter: needs a GraspPose topic + outcomes"),
-    ("robot_tree", "Robot tree (per level)", "robot_model_viz.rerun.save_levels / robot_model_viz.foxglove.export",
+    ("robot_tree", "Robot tree (per level)", "robot_model_viz.rerun.save_levels / robot_model_viz.foxglove.export "
+     "(merged at robot_model_viz 5e81d6e)",
      "needs adapter: robot_model_viz's per-level pages take a Node tree; run.json can name its hardware description "
      "(data_recorder 48849ed, record(description=…)), but robot_model_viz's node_of(run) is not written yet; its "
      "Foxglove layout is written through the same robot_msg_viz.foxglove_layout"),

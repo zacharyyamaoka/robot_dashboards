@@ -75,7 +75,8 @@ def test_a_run_with_a_pose_topic_gets_a_3d_tab_in_both_renderers(tmp_path):
     assert [n.topics for n in L.walk(node) if isinstance(n, L.Scene3D)] == [("/tcp",)]
     doc = foxglove.layout_json(node)
     three_d = [c for k, c in doc["configById"].items() if k.startswith("3D!")]
-    assert three_d == [{"topics": {"/tcp": {"visible": True}}, "foxglovePanelTitle": "3D · /tcp"}]
+    assert three_d == [{"topics": {"/tcp": {"visible": True}}, "foxglovePanelTitle": "3D · /tcp",
+                        "lichtblickPanelTitle": "3D · /tcp"}]
     assert foxglove.validate(doc, {t.topic for t in info.topics}) == []
     export = render.foxglove_export(layouts.get("composed_robot"), entry, tmp_path / "fox")
     assert Path(export["extension"]).name == "robot-dashboard-converters.foxe" and export["problems"] == []
