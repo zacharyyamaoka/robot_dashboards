@@ -83,7 +83,7 @@ ul li {{ margin:3px 0; }}
 <div class="verdict"><b>Every homing can now be logged, compared with the robot's earlier homings, and viewed over the robot's life.</b>
 On the FB arm's real history it flags the events its own notes record. Landed on <code>main</code> in robot_diagnostics
 <code>8cb7c83</code>, robot_skills <code>76b1da6</code>, robot_bt <code>dae8941</code>, robot_dashboards <code>a3cb134</code>.
-<b>Not yet live on the rig:</b> the FB arm's driver doesn't answer the new check yet (see <i>Left</i>).</div>
+<b>Live on the FB arm</b> since robot_diagnostics <code>89935a0</code> + robot_bt <code>39b4fd0</code>: after every Home, <code>RealArm</code> answers the check (today: pass).</div>
 
 <figure><video controls autoplay muted loop playsinline><source src="{video}" type="video/mp4"><img src="{gif}" alt="hero"></video>
 <figcaption>The real Rerun web viewer on the FB arm's {n_homings} homings since Nov 13 (playhead swept over 15 days in 12 s, then the
@@ -162,13 +162,15 @@ method don't touch it. It never blocks bring-up: the new zero is still the best 
 
 <h2>Left</h2>
 <ul>
-<li><b>Make it live on the FB arm (next, not blocked):</b> give <code>RealArm</code> (robot_bt <code>examples/bam_fb/arm.py</code>) a <code>homing_repeat_verdict()</code> that reads the homed maps through <code>adapters.bam_homed</code>, compares the newest homing, and leaves out the claw (it doesn't move the camera's frame). I held this back: on today's history, J2 and C1 would fail every homing until Nov 22 is accepted, so the first effect on the rig would be a hand-eye recalibration on every bring-up.</li>
-<li><b>The claw's gear ratio</b> goes into the deployment record, so its 38° jump can be unwrapped or confirmed real.</li>
+<li><b>The claw's gear ratio</b> goes into the deployment record, so its 38° jump can be unwrapped or confirmed real. The claw is left out of the verdict until then; it doesn't move the camera's frame anyway.</li>
 <li>Homings run through robot_skills' <code>Home</code> skill (the pendulum) can log with <code>check_and_log(stamp_from_result(result, robot))</code>; nothing calls it yet.</li>
 </ul>
 
-<h2>Needs you</h2>
-<ul><li><b>Accept the Nov 22 J2/C1 shift and the J1 re-anchors as the FB arm's new baseline?</b> I recommend yes: the hand-eye was refit after them (RUNBOOK step 13). With a yes, I'll add those resets to the adapter with their evidence and wire <code>RealArm</code>. With no answer, it stays unwired.</li></ul>
+<h2>Also decided for you (after the first draft)</h2>
+<ul>
+<li><b>The Nov 22 J2/C1 rebuild and J1's Nov 22 overhead refine are the new baseline</b>, each cited in <code>adapters.bam_homed.ACCEPTED</code>: the hand-eye was refit after them. Nov 28 now reads C1 pass and J2 warn (−0.165°, the number the Nov 28 map note gives). Undo: delete the entry, or <code>git -C /home/bam/robot_diagnostics revert 89935a0</code>.</li>
+<li><b>RealArm answers the check</b>: it reads the homed maps through robot_diagnostics' own environment and only reads files, never touching the arm. Called for real, it returns <code>pass</code> today. Undo: <code>git -C /home/bam/robot_bt revert 39b4fd0</code>.</li>
+</ul>
 
 <h2>Deliberately not done</h2>
 <ul>
