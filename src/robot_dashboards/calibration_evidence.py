@@ -79,6 +79,7 @@ def swatch(source_id: str) -> str:
 class Estimate:
     value: float
     sigma: float
+    parts: tuple[tuple[str, float], ...] = ()   # what the sigma is made of, when the record says (sigma_parts)
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,7 @@ class Source:
     camera_pose: np.ndarray | None = None    # 4x4, the camera pose this source's pixels went through
     camera_pose_label: str = ""
     raw: dict[str, Any] = field(default_factory=dict)
+    fit: dict[str, Any] | None = None        # the source's own fitted belt, when the record carries one
 
 
 @dataclass(frozen=True)
@@ -275,6 +277,9 @@ class Evidence:
     def to_messages(self) -> dict[str, Any]:
         return to_messages(self)
 
+    def to_fit_messages(self) -> dict[str, Any]:
+        return to_fit_messages(self)
+
 
 # ---- geometry from the six numbers (the same function draws CAD, truth, every source and the fused estimate) ----
 
@@ -334,10 +339,11 @@ def from_dict(d: dict[str, Any], root: Path | None = None) -> Evidence:
         raise ValueError(f"not a {SCHEMA} record: schema {d.get('schema')!r}")
     sources = tuple(
         Source(id=s["id"], label=s.get("label", s["id"]), through=tuple(s.get("through", ())),
-               estimates={k: Estimate(float(v["value"]), float(v["sigma"])) for k, v in s.get("estimates", {}).items()
-                          if k in BY_KEY},
+               estimates={k: Estimate(float(v["value"]), float(v["sigma"]),
+                                      tuple((n, float(x)) for n, x in (v.get("sigma_parts") or {}).items()))
+                          for k, v in s.get("estimates", {}).items() if k in BY_KEY},
                why_sigma=s.get("why_sigma", ""), camera_pose=_tf(s.get("camera_pose")),
-               camera_pose_label=s.get("camera_pose_label", ""), raw=s.get("raw", {}))
+               camera_pose_label=s.get("camera_pose_label", ""), raw=s.get("raw", {}), fit=s.get("fit"))
         for s in d.get("sources", []))
     cad = dict(d["cad"])
     truth = d.get("truth")
@@ -396,6 +402,8 @@ def to_messages(ev: Evidence) -> dict[str, Any]:
         for k, e in s.estimates.items():
             nums[f"{s.id}.{k}"] = e.value
             nums[f"{s.id}.{k}.sigma"] = e.sigma
+            for part, value in e.parts:
+                nums[f"{s.id}.{k}.sigma.{part}"] = value
     for k in BY_KEY:
         tv = ev.truth_value(k)
         if tv is not None:
@@ -449,8 +457,14 @@ def to_messages(ev: Evidence) -> dict[str, Any]:
     tch = ev.source("touch")
     if tch is not None and tch.raw.get("touches"):
         rows = tch.raw["touches"]
-        surf = {"belt": 0.0, "rail_left": 1.0, "rail_right": 2.0}
-        chans = {"surface": np.array([surf.get(r["surface"], 3.0) for r in rows])}
+        from robot_dashboards.belt_model import SURFACE_CODE   # noqa: PLC0415  (tops 1 / 2, side faces 4 / 5)
+
+        chans = {"surface": np.array([SURFACE_CODE.get(r["surface"], 3.0) for r in rows])}
+        if any(r.get("approach_dir") for r in rows):
+            ap = np.array([r.get("approach_dir") or [0.0, 0.0, -1.0] for r in rows], float)
+            chans.update({"approach.x": ap[:, 0], "approach.y": ap[:, 1], "approach.z": ap[:, 2]})
+        if any(r.get("sim_kind") for r in rows):     # 1 = a contact simulation (or real); 0 = placed geometrically
+            chans["contact_run"] = np.array([0.0 if str(r.get("sim_kind", "")).startswith("geometric") else 1.0 for r in rows])
         nj = len(rows[0].get("joint_names") or _dq(rows[0], "dq_vs_plane_rad") or [])
         for key in ("dq_vs_plane_rad", "dq_vs_truth_rad"):
             if nj and any(_dq(r, key) is not None for r in rows):
@@ -460,6 +474,86 @@ def to_messages(ev: Evidence) -> dict[str, Any]:
     if ev.truth and ev.truth.get("arm_chart_grid_m"):
         out["arm_chart_truth"] = PointCloud(points=np.asarray(ev.truth["arm_chart_grid_m"], float), header=head)
     return {k: v for k, v in out.items() if v is not None}
+
+
+def to_fit_messages(ev: Evidence) -> dict[str, Any]:
+    """`to_messages`, plus what the Belt Fit dashboard and the touch-off dashboard draw (docs/calibration-evidence.md,
+    "Points and fits"): every ChArUco frame's corners and outline, the conveyor as drawn and as it truly is (its URDF,
+    as a robot_msgs CollisionScene), the true surface, a source's own fitted surface, and the arm's CAD with its pose at
+    one touch. WHY a second function: `to_messages` is `belt_calibration`'s exact keyword set."""
+    from robot_msgs.geometry import Transform, TransformStamped
+    from robot_msgs.sensor import PointCloud
+    from robot_msgs.shape import MeshResource
+    from robot_msgs.std import Header
+
+    from robot_dashboards import belt_model
+
+    out = to_messages(ev)
+    head = Header(stamp=0.0, frame_id=ev.frame)
+    extra: dict[str, float] = {}
+
+    def grid(xyz, extra=None) -> PointCloud:
+        g = np.asarray(xyz, float)
+        rows, cols = np.meshgrid(np.arange(g.shape[0]), np.arange(g.shape[1]), indexing="ij")
+        return PointCloud(points=np.nan_to_num(g.reshape(-1, 3)), header=head,
+                          channels={"row": rows.ravel().astype(float), "col": cols.ravel().astype(float),
+                                    "measured": np.isfinite(g.reshape(-1, 3)).all(1).astype(float), **(extra or {})})
+
+    for key, block in (("belt_cad", ev.cad), ("belt_truth", ev.truth or {})):
+        p = ev.path(block.get("belt_urdf"))
+        if p is not None:
+            out[key] = belt_model.scene_from_urdf(p, name=key.split("_", 1)[1])
+    if ev.truth and ev.truth.get("surface"):
+        out["truth_surface"] = grid(ev.truth["surface"]["xyz_m"])
+    for side, top in ((ev.truth or {}).get("rail_top_above_belt_m") or {}).items():
+        extra[f"truth.rail_top_{side}_m"] = float(top)
+    fits = []
+    for i, s in enumerate(ev.sources):
+        if not (s.fit and s.fit.get("surface")):
+            continue
+        g = np.asarray(s.fit["surface"]["xyz_m"], float)
+        fits.append(grid(g, {"source": np.full(g.shape[0] * g.shape[1], float(i))}))
+        # the fit's own numbers, where it says them (bam-conveyor-fit/1: `evidence_quantities`, the same six keys as
+        # an estimate; `free` names what the fit actually observed, `derived` each rail's top above its belt)
+        free = set(s.fit.get("free") or ())
+        seen_by = {"yaw_rad": "yaw_rad", "rail_left_m": "left_face_v_m", "rail_right_m": "right_face_v_m"}
+        for k, v in (s.fit.get("evidence_quantities") or {}).items():
+            if k in BY_KEY and (not free or seen_by.get(k, k) in free or k not in seen_by):
+                extra[f"fit.{s.id}.{k}"] = float(v)
+        for side in ("left", "right"):
+            top = (s.fit.get("derived") or {}).get(f"{side}_top_above_belt_m")
+            if top is not None and (not free or f"{side}_top_w_m" in free):
+                extra[f"fit.{s.id}.rail_top_{side}_m"] = float(top)
+    if fits:
+        out["fits"] = fits
+    ch = ev.source("charuco")
+    if ch is not None and ch.raw.get("frames"):
+        frames = ch.raw["frames"]
+        corners = np.vstack([np.asarray(f["corners_base_m"], float) for f in frames])
+        which = np.concatenate([np.full(len(f["corners_base_m"]), float(k)) for k, f in enumerate(frames)])
+        out["board_frames"] = PointCloud(points=corners, channels={"frame": which}, header=head)
+        extra["charuco.board_thickness_m"] = float(ch.raw.get("board_thickness_m", 0.0))
+        if all(f.get("outline_base_m") for f in frames):
+            out["board_outlines"] = PointCloud(points=np.vstack([np.asarray(f["outline_base_m"], float) for f in frames]),
+                                               channels={"frame": np.repeat(np.arange(len(frames), dtype=float), 4)}, header=head)
+    tch = ev.source("touch")
+    arm = ev.path(tch.raw.get("arm")) if tch is not None else None
+    if arm is not None:
+        doc = json.loads(arm.read_text())
+        links = [n for n in doc["links"] if (arm.parent / doc["meshes"][n]).exists()]
+        rows = tch.raw.get("touches", [])
+        # the pose shown: a side-face touch when there is one (the least familiar touch), else the first touch
+        shown = next((r for r in rows if "side" in r.get("surface", "") and r.get("id") in doc["touches"]),
+                     next((r for r in rows if r.get("id") in doc["touches"]), None))
+        if links and shown is not None:
+            out["arm_links"] = [MeshResource(filename=str(arm.parent / doc["meshes"][n])) for n in links]
+            poses = dict(zip(doc["links"], doc["touches"][shown["id"]]))
+            out["arm_pose"] = [TransformStamped(head, n, Transform.from_array(np.asarray(poses[n], float))) for n in links]
+            extra["arm_pose.touch"] = float(rows.index(shown))
+    if extra:
+        out["numbers"] = out["numbers"].replace(names=(*out["numbers"].names, *extra),
+                                                values=np.append(np.asarray(out["numbers"].values, float), list(extra.values())))
+    return out
 
 
 def from_messages(numbers: Any) -> Evidence:
@@ -472,7 +566,9 @@ def from_messages(numbers: Any) -> Evidence:
     ids = sorted((v, k.split(".", 1)[1]) for k, v in vals.items() if k.startswith("source."))
     sources = []
     for _, sid in ids:
-        est = {k: Estimate(vals[f"{sid}.{k}"], vals[f"{sid}.{k}.sigma"]) for k in BY_KEY if f"{sid}.{k}" in vals}
+        est = {k: Estimate(vals[f"{sid}.{k}"], vals[f"{sid}.{k}.sigma"],
+                           tuple((n.rsplit(".", 1)[1], v) for n, v in vals.items() if n.startswith(f"{sid}.{k}.sigma.")))
+               for k in BY_KEY if f"{sid}.{k}" in vals}
         through = tuple(k.split(".", 2)[2] for k in vals if k.startswith(f"through.{sid}."))
         sources.append(Source(sid, COLOURS.get(sid, (None, None, sid))[2], through, est))
     truth_q = {k: vals[f"truth.{k}"] for k in BY_KEY if f"truth.{k}" in vals}

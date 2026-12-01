@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!-- the conveyor as drawn (bam-calibration-evidence/1 cad): belt slab and rails -->
+<robot name="conveyor_cad">
+  <link name="world"/>
+  <link name="belt">
+    <visual>
+      <origin xyz="0.350000 0.040000 0.067000" rpy="-0.00000000 -0.00000000 1.57079633"/>
+      <geometry><box size="0.9000 0.450000 0.0300"/></geometry>
+      <material name="belt"><color rgba="0.16 0.17 0.18 1"/></material>
+    </visual>
+  </link>
+  <joint name="world_to_belt" type="fixed"><parent link="world"/><child link="belt"/></joint>
+  <link name="rail_left">
+    <visual>
+      <origin xyz="0.110000 0.040000 0.079500" rpy="-0.00000000 -0.00000000 1.57079633"/>
+      <geometry><box size="0.9000 0.030000 0.0550"/></geometry>
+      <material name="rail_left"><color rgba="0.72 0.74 0.77 1"/></material>
+    </visual>
+  </link>
+  <joint name="world_to_rail_left" type="fixed"><parent link="world"/><child link="rail_left"/></joint>
+  <link name="rail_right">
+    <visual>
+      <origin xyz="0.590000 0.040000 0.079500" rpy="-0.00000000 -0.00000000 1.57079633"/>
+      <geometry><box size="0.9000 0.030000 0.0550"/></geometry>
+      <material name="rail_right"><color rgba="0.72 0.74 0.77 1"/></material>
+    </visual>
+  </link>
+  <joint name="world_to_rail_right" type="fixed"><parent link="world"/><child link="rail_right"/></joint>
+</robot>

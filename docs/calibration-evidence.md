@@ -115,3 +115,36 @@ hand-eye estimate (cameras). A touch-vs-camera difference crosses them and so in
 hand-eye's (see "`through`" above). ChArUco `raw.frames` (each frame's `corners_base_m`, optional `ids`) is what the
 fitter uses when present: every corner of every jogged frame into one plane, the jog direction from the corners seen in
 both frames.
+
+## Points and fits (additive, 2026-12-01; every field optional)
+
+Zach 2026-12-01: every source is "raw measurement points + the fitted thing", the belt "need not be a plane", "support
+touches on the SIDE of the rails", "loading the ground-truth conveyor belt URDF". The `belt_fit` dashboard and
+`touch_off_homing` read these through `Evidence.to_fit_messages()`; `to_messages()` is unchanged, so `belt_calibration`
+and the card read a record with or without them. Example:
+[`assets/calibration_evidence/fivebar_cell_rails/evidence.json`](../src/robot_dashboards/assets/calibration_evidence/fivebar_cell_rails/evidence.json)
+(bed_level_calibration_agent `tools/belt_fit_evidence.py`). Reader and the viewer's own simple fit:
+[`src/robot_dashboards/belt_model.py`](../src/robot_dashboards/belt_model.py). Tests: [`tests/test_belt_fit.py`](../tests/test_belt_fit.py).
+
+| where | key | meaning |
+|---|---|---|
+| `cad`, `truth` | `belt_urdf` | the conveyor as a URDF of boxes (links `belt`, `rail_left`, `rail_right`, fixed to the root link, in the record's frame): as drawn, and the ground truth in sim. Read into a robot_msgs `CollisionScene` (`belt_model.scene_from_urdf`) |
+| `truth` | `surface.xyz_m` | the true belt top on a grid of points (rows along travel, columns across): a belt that is not a plane |
+| `truth` | `rail_top_above_belt_m` | `{left, right}`: each rail's true top above the belt plane |
+| a source | `fit` | that source's own fitted belt: `{"surface": {"xyz_m": grid of points; null = not measured}}`, optionally its numbers (`evidence_quantities`: the six keys; `free`: the parameters the fit observed; `derived.left_top_above_belt_m` / `right_...`). bed_level_calibration_agent's shared fitter's `bam-conveyor-fit/1` is read as it is. A fitted model covers the whole belt, so the viewer still draws it thick only where the source's points are. When absent, the viewer fits the source's points itself (`belt_model.fit_points`: a mean per grid node for a dense cloud, a plane for a sparse one, a line through rail-face points) and labels the result as its own |
+| an estimate | `sigma_parts` | `{name: sigma}`: what `sigma` is made of (their root sum of squares), e.g. `detector` and `arm_kinematics`; shown beside the sigma |
+| charuco `raw` | `frames` | one entry per jog position: `jog_m`, `picture`, `corners_base_m` (every detected corner, record frame), `origin_base_m`, `outline_base_m` (the board's four corners); plus `board_size_m`, `board_thickness_m` |
+| touch `raw.touches[]` | `surface` | `belt`, `rail_left_top` / `rail_right_top` (also the older `rail_left` / `rail_right`), `rail_left_side` / `rail_right_side` (a rail's inner face, touched sideways) |
+| touch `raw.touches[]` | `approach_dir`, `start_xyz_m`, `sim_kind` | the guarded move's unit direction and start; in sim, how the touch was made (`contact twin ...` or `geometric ...`: placed on the true surface, no contact run) |
+| touch `raw` | `arm` | `arm_poses.json` (bam-arm-poses/1): `links`, `meshes` (one GLB per link: positions, vertex colours, triangles), and every link's pose `[x, y, z, qx, qy, qz, qw]` at each touch (`touches[id]`) and at each tick of each run (`runs[run_id]`: `t`, `poses`) |
+
+As robot_msgs, `to_fit_messages()` adds: `belt_cad` / `belt_truth` (manipulation.CollisionScene), `truth_surface` and
+`fits` (sensor.PointCloud grids, channels `row`, `col`, `measured`, `source`), `board_frames` / `board_outlines`
+(sensor.PointCloud, channel `frame`), `arm_links` (shape.MeshResource per link) and `arm_pose`
+(geometry.TransformStamped per link, at the touch named by `numbers`' `arm_pose.touch`); a fit's own numbers arrive
+in `numbers` as `fit.<source>.<quantity>` and `fit.<source>.rail_top_<side>_m`. `touches` gains the channels
+`approach.x/y/z` and `contact_run`; `surface` codes: 0 belt, 1 / 2 a rail's top, 4 / 5 a rail's side face.
+
+The example record here ships WITHOUT `arm_links/*.glb`: this repo is public and the arm's CAD is not. The arm then
+does not appear in `belt_fit` and is the line through its body origins in `touch_off_homing`; open the same record in
+bed_level_calibration_agent (`--evidence` / `--runs`) to see the real arm.

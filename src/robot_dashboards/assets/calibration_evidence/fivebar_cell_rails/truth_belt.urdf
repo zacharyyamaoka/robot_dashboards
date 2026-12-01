@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!-- sim only: the hidden conveyor (its plane; the crown and sag are in truth.surface) -->
+<robot name="conveyor_truth">
+  <link name="world"/>
+  <link name="belt">
+    <visual>
+      <origin xyz="0.350150 0.040002 0.068600" rpy="-0.00000000 -0.00000000 1.58126830"/>
+      <geometry><box size="0.9000 0.447900 0.0300"/></geometry>
+      <material name="belt"><color rgba="0.16 0.17 0.18 1"/></material>
+    </visual>
+  </link>
+  <joint name="world_to_belt" type="fixed"><parent link="world"/><child link="belt"/></joint>
+  <link name="rail_left">
+    <visual>
+      <origin xyz="0.111213 0.037499 0.080600" rpy="-0.00000000 -0.00000000 1.58126830"/>
+      <geometry><box size="0.9000 0.030000 0.0540"/></geometry>
+      <material name="rail_left"><color rgba="0.72 0.74 0.77 1"/></material>
+    </visual>
+  </link>
+  <joint name="world_to_rail_left" type="fixed"><parent link="world"/><child link="rail_left"/></joint>
+  <link name="rail_right">
+    <visual>
+      <origin xyz="0.589087 0.042504 0.081600" rpy="-0.00000000 -0.00000000 1.58126830"/>
+      <geometry><box size="0.9000 0.030000 0.0560"/></geometry>
+      <material name="rail_right"><color rgba="0.72 0.74 0.77 1"/></material>
+    </visual>
+  </link>
+  <joint name="world_to_rail_right" type="fixed"><parent link="world"/><child link="rail_right"/></joint>
+</robot>
