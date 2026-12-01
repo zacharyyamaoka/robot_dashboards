@@ -54,6 +54,8 @@ Repository = "https://github.com/zacharyyamaoka/robot_dashboards"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/robot_dashboards"]
+# WHY artifacts: .gitignore excludes dist/ and hatch follows it; the Foxglove extension's dist/extension.js is source
+artifacts = ["src/robot_dashboards/foxglove_ext/dist/*.js"]
 
 [tool.uv.sources]
 robot-msg-viz = { path = "/home/bam/robot_msg_viz", editable = true }
