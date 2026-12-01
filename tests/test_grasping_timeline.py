@@ -108,3 +108,26 @@ def test_blueprint_has_overview_3d_and_over_time_tabs():
     root = blueprint().root_container
     names = [str(child.name) for child in root.contents]
     assert names == ["overview", "3D", "over time"], names
+
+
+def test_overview_stays_the_first_open_tab_with_board_3d_and_history():
+    """Zach, 2026-12-01: "I like your page as an overview page" -- it opens first and keeps the 2x2 grasp board, the 3D
+    scene and the five time-series plots on one screen."""
+    import rerun.blueprint as rrb
+
+    from robot_dashboards.dashboards.grasping import blueprint
+
+    root = blueprint().root_container
+    assert isinstance(root, rrb.Tabs) and root.active_tab in (0, None)
+    overview = root.contents[0]
+    assert str(overview.name) == "overview"
+
+    def views(node):
+        if not isinstance(node, rrb.Container):  # a view (its own .contents are entity paths)
+            return [node]
+        return [view for child in node.contents for view in views(child)]
+
+    found = views(overview)
+    assert sum(isinstance(v, rrb.Spatial2DView) for v in found) >= 4  # the board's four tiles (+ depth)
+    assert sum(isinstance(v, rrb.Spatial3DView) for v in found) == 1
+    assert sum(isinstance(v, rrb.TimeSeriesView) for v in found) == 5
