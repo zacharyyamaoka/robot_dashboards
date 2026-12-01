@@ -41,7 +41,7 @@ import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from data_recorder import runs as recorder
 
@@ -342,6 +342,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 selected = self._runs(query)
                 started = time.time()
                 layout = layouts.get(query.get("layout", [layouts.DEFAULT])[0])
+                if layout.draw.startswith("html:"):
+                    index = render.html_page(layout, selected, self.app.cache)
+                    rel = index.relative_to(self.app.cache / "sites")
+                    return self._json({"ok": True, "layout": layout.key, "html": True, "viewer_url": f"/sites/{rel}",
+                                       "notes": [], "sources": [], "bytes": index.stat().st_size,
+                                       "build_s": round(time.time() - started, 2)})  # fmt: skip
                 rrd, facts = render.rerun_page(layout, selected, self.app.cache)
                 port = self.app.web_viewer()
                 rrd_url = f"http://{self.app.host}:{self.app.port}/rrd/{rrd.name}"
@@ -355,6 +361,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 port = self.app.web_viewer()
                 return self._json({"ok": True, "viewer_url":
                                    f"http://127.0.0.1:{port}/?hide_welcome_screen=true&url={quote(url, safe='')}"})
+            if route.startswith("/sites/"):  # built HTML layouts (render.html_page), read-only, never outside sites/
+                base = (self.app.cache / "sites").resolve()
+                target = (base / unquote(route[len("/sites/"):])).resolve()
+                if base not in target.parents:
+                    return self._error(403, "outside sites/")
+                if target.is_dir():
+                    target = target / "index.html"
+                return self._file(target)
             if route.startswith("/runs/"):
                 return self._run_file(route)
             if route.startswith("/foxglove/layouts/"):

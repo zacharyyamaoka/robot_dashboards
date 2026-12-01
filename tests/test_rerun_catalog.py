@@ -131,7 +131,8 @@ def test_the_real_catalog_server_registers_every_layout_by_name(corpus, tmp_path
             "Composed robot", "Joint tracking", "Events", "Trajectory comparison (command vs measured)",
             "Robot state (10 Hz)"]
         assert "Composed robot" in served.registered["cell_ur5e"]["default"]
-        assert served.registered["cell_ur5e_multi_run_cell_ur5e_plan"]["layouts"] == ["Every run overlaid (multi-run)"]
+        assert served.registered["cell_ur5e_multi_run_cell_ur5e_plan"]["layouts"] == [
+            "Every run overlaid (multi-run)", "Trajectory coverage (multi-run)"]
         probe = subprocess.run([str(rerun_catalog.ENV / "bin" / "python"), "-c", (
             "from rerun.catalog import CatalogClient; import json, sys\n"
             f"d = CatalogClient({served.url!r}).get_dataset('cell_ur5e')\n"
@@ -151,10 +152,13 @@ def test_runs_on_one_target_become_one_combined_multi_run_recording(corpus, tmp_
     files = list((tmp_path / "cat" / "cell_ur5e_multi_run_cell_ur5e_plan").glob("*.rrd"))
     assert [f.name for f in files] == ["cell-ur5e-plan.rrd"]
     found = read(files[0])
-    assert files[0].with_suffix(".rbl").is_file()  # its overlay, registered as the dataset's default
+    overlay = plan.layouts["cell_ur5e_multi_run_cell_ur5e_plan"][0]
+    assert overlay["default"] and Path(overlay["path"]).is_file()  # its overlay, registered as the dataset's default
     sources = {p.split("/")[-1] for p in found.data_paths if p.startswith("/robot/shoulder_pan_joint/position/")}
     assert len(sources - {"command"}) == 2  # one source per run, overlaid
-    assert [lay["name"] for lay in plan.layouts["cell_ur5e_multi_run_cell_ur5e_plan"]] == ["Every run overlaid (multi-run)"]
+    # both runs are real (no sim): the overlay and the coverage, no sim-to-real page
+    assert [lay["name"] for lay in plan.layouts["cell_ur5e_multi_run_cell_ur5e_plan"]] == [
+        "Every run overlaid (multi-run)", "Trajectory coverage (multi-run)"]
 
 
 def test_each_page_3d_view_shows_only_the_world_it_wrote(corpus, tmp_path):

@@ -103,3 +103,26 @@ def foxglove_links(chunk_urls: Sequence[str], layout_url: str, lichtblick: str |
     if lichtblick:
         links["lichtblick_link"] = f"{lichtblick.rstrip('/')}/?ds=remote-file&{sources}&layoutUrl={quote(layout_url, safe='')}"
     return links
+
+
+def html_page(layout: layouts.Layout, entries: Sequence[Any], cache: Path) -> Path:
+    """An HTML layout (traj_compare's dataset views) over these runs, built once per selection under `cache/sites/`;
+    returns its index.html."""
+    from robot_dashboards import traj_compare_views
+
+    why = layout.ready(layouts.inputs_of(entries))
+    if why:
+        raise ValueError(f"{layout.label}: {why}")
+    folder = cache / "sites" / f"{layout.key}-{catalog.cache_key(entries)}"
+    done = folder / "index.path"
+    if done.is_file() and Path(done.read_text()).is_file():
+        return Path(done.read_text())
+    key = layout.draw.split(":", 1)[1]
+    if key == "dataset_report":
+        index = traj_compare_views.write_dataset_site(entries, folder / "site")
+    elif key == "runs_workbench":
+        index = traj_compare_views.write_workbench(entries, folder)
+    else:
+        raise ValueError(f"no HTML page {key!r}")
+    done.write_text(str(index))
+    return index

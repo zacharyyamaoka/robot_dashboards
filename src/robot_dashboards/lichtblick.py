@@ -28,6 +28,8 @@ VERSION = "v1.31.0"  # released 2026-11-16 (github.com/lichtblick-suite/lichtbli
 REPO = "lichtblick-suite/lichtblick"
 ASSET = "lichtblick-web.tar.gz"
 SIZE = 40_752_745  # bytes, as the release lists it (checked before extracting)
+# the digest GitHub publishes for the asset (releases API, read 2026-11-30 without downloading); a mismatch is refused
+SHA256 = "53e82b04c887cba89e6cb382128943929c13eedce5e80578f4a11c98cb5610df"
 HOME = Path(os.environ.get("ROBOT_DASHBOARD_LICHTBLICK", Path.home() / ".local" / "share" / "robot-dashboard" /
                            f"lichtblick-{VERSION.lstrip('v')}"))  # fmt: skip
 
@@ -55,7 +57,7 @@ def extract(archive: Path, into: Path) -> Path:
     return target
 
 
-def fetch(home: Path | None = None, *, archive: Path | None = None) -> Path:
+def fetch(home: Path | None = None, *, archive: Path | None = None, expected: str | None = None) -> Path:
     """Download the pinned release asset with `gh` (or take `archive`, a file already on disk), check its size, unpack
     it, and record SOURCE.json (where from, which version, sha256, when, licence). Returns the web root."""
     home = Path(home or HOME)
@@ -69,7 +71,10 @@ def fetch(home: Path | None = None, *, archive: Path | None = None) -> Path:
             archive = Path(tmp) / ASSET
             if archive.stat().st_size != SIZE:
                 raise ValueError(f"{ASSET} is {archive.stat().st_size} bytes, the release lists {SIZE}")
+            expected = expected or SHA256
         digest = hashlib.sha256(Path(archive).read_bytes()).hexdigest()
+        if expected and digest != expected:
+            raise ValueError(f"{Path(archive).name}: sha256 {digest} is not the pinned {expected}; nothing installed")
         root = extract(Path(archive), home)
     (home / "SOURCE.json").write_text(json.dumps({
         "what": "Lichtblick web build (Foxglove Studio's MPL-2.0 fork), served locally by robot-dashboard",

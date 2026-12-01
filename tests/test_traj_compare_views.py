@@ -1,0 +1,92 @@
+"""traj_compare's dataset views from run folders, and the multi-run coverage / sim-to-real pages in the Rerun catalog."""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+os.environ["ROBOT_RUNS_LIVE"] = "off"
+
+from data_recorder.runs import record  # noqa: E402
+from robot_msg_viz.ruler import read  # noqa: E402
+from robot_msgs.control import ServoCommand, ServoState  # noqa: E402
+
+from robot_dashboards import rerun_catalog, traj_compare_views  # noqa: E402
+from robot_dashboards.assets import UR5E_URDF  # noqa: E402
+from robot_dashboards.dashboard import catalog  # noqa: E402
+
+UR5E = ("shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint", "wrist_1_joint", "wrist_2_joint", "wrist_3_joint")
+T = np.linspace(0.0, 1.0, 26)
+
+
+def _seed(root: Path, name: str, backend: str, lag: float):
+    with record(name, kind="dev" if backend == "real" else "sim", deployment="cell", robot="ur5e", backend=backend,
+                root=root, tags={"target": "plan-a"}) as run:  # fmt: skip
+        run.attach(UR5E_URDF)
+        plan = np.stack([0.4 * np.sin(2 * np.pi * T + j) for j in range(6)], axis=1)
+        follow = np.stack([0.4 * np.sin(2 * np.pi * (T - lag) + j) for j in range(6)], axis=1)
+        for k, t in enumerate(T):
+            run.log("/servo/state", ServoState(name=UR5E, position=follow[k], velocity=follow[k] * 0.0,
+                                               effort=0.1 * follow[k]), t=float(t))  # fmt: skip
+            run.log("/servo/command", ServoCommand(name=UR5E, position=plan[k]), t=float(t))
+    return run.run_id
+
+
+@pytest.fixture(scope="module")
+def runs(tmp_path_factory):
+    root = tmp_path_factory.mktemp("runs")
+    return root, {"real": _seed(root, "plan a real", "real", 0.02), "sim": _seed(root, "plan a sim", "mujoco", 0.005)}
+
+
+def test_each_run_folder_becomes_a_traj_compare_run(runs):
+    root, ids = runs
+    made = traj_compare_views.dataset_runs(catalog.entries([root]))
+    by_name = {r.name: r for r in made}
+    assert set(by_name) == set(ids.values())
+    real = by_name[ids["real"]]
+    assert list(real.measured) == ["real"] and real.tags["target"] == "plan-a" and real.tags["kind"] == "dev"
+    assert real.reference.joint_names == UR5E
+
+
+def test_the_dataset_report_and_workbench_are_written_from_run_folders(runs, tmp_path):
+    root, _ = runs
+    entries = catalog.entries([root])
+    index = traj_compare_views.write_dataset_site(entries, tmp_path / "site")
+    assert index.name == "index.html" and (tmp_path / "site" / "runs").is_dir()
+    bench = traj_compare_views.write_workbench(entries, tmp_path / "wb")
+    assert bench.is_file() and bench.name == "index.html"
+
+
+def test_the_app_serves_the_dataset_report_as_a_layout(runs, tmp_path):
+    from robot_dashboards.dashboard.server import start
+
+    root, ids = runs
+    app = start([root], port=0, cache=tmp_path / "cache" / "viewer", lichtblick_home=False)
+    try:
+        reply = json.loads(urllib.request.urlopen(
+            f"{app.url}api/viewer?runs={ids['real']},{ids['sim']}&layout=dataset_report", timeout=120).read())
+        assert reply["ok"] and reply["html"] and reply["viewer_url"].startswith("/sites/")
+        page = urllib.request.urlopen(app.url.rstrip("/") + reply["viewer_url"]).read()
+        assert b"<html" in page.lower()
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(f"{app.url}sites/..%2F..%2Fetc%2Fpasswd")
+    finally:
+        app.stop()
+
+
+def test_the_multi_run_recording_holds_coverage_and_sim_to_real(runs, tmp_path):
+    root, _ = runs
+    plan = rerun_catalog.sync([root], tmp_path / "cat")
+    name = "cell_multi_run_plan_a"
+    assert [lay["key"] for lay in plan.layouts[name]] == ["multi_run_overlay", "trajectory_coverage", "sim2real_arm"]
+    assert plan.layouts[name][0]["default"] and "real vs mujoco" in plan.layouts[name][2]["name"]
+    found = read(next((tmp_path / "cat" / name).glob("*.rrd")))
+    assert "/coverage/summary" in found.data_paths
+    assert {f"/coverage/q/{j}" for j in UR5E} <= found.data_paths and {f"/coverage/q_qd/{j}" for j in UR5E} <= found.data_paths
+    assert any(p.startswith("/sim2real_arm/") for p in found.data_paths)  # its own root in the combined recording
+    assert all(Path(lay["path"]).is_file() for lay in plan.layouts[name])

@@ -68,3 +68,10 @@ def test_the_dashboard_serves_it_and_open_in_foxglove_gives_a_lichtblick_link_wi
         assert urllib.request.urlopen(reply["layout_url"]).status == 200
     finally:
         app.stop()
+
+
+def test_an_archive_whose_sha256_is_not_the_pinned_one_installs_nothing(tmp_path):
+    archive = _tarball(tmp_path / "lichtblick-web.tar.gz", {"web/index.html": b"tampered"})
+    with pytest.raises(ValueError, match="not the pinned"):
+        lichtblick.fetch(tmp_path / "home", archive=archive, expected=lichtblick.SHA256)
+    assert lichtblick.web_root(tmp_path / "home") is None

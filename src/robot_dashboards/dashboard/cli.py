@@ -42,6 +42,11 @@ def main(argv: list[str] | None = None) -> int:
     cat.add_argument("--rebuild", action="store_true", help="convert every run again (after a converter change)")
     cat.add_argument("--use-cases", default=None, help="per-run dashboards logged into each run: trajectory_comparison,"
                      "robot_state (default: both) or none")  # fmt: skip
+    tc = sub.add_parser("traj-compare", help="traj_compare's dataset report + runs workbench from run folders")
+    tc.add_argument("--root", type=Path, action="append", help="a runs root (default: data_recorder.runs.roots())")
+    tc.add_argument("--deployment", default=None, help="only this deployment (default: one site per deployment)")
+    tc.add_argument("--out", type=Path, required=True, help="where the sites go")
+    tc.add_argument("--no-workbench", action="store_true", help="the dataset report only")
     lb = sub.add_parser("lichtblick", help="Lichtblick (open-source Foxglove, no sign-in) for the Foxglove backdoor")
     lb.add_argument("action", choices=("fetch", "status"), help="fetch: download the pinned release once; status: where")
     lb.add_argument("--archive", type=Path, default=None, help="use this lichtblick-web.tar.gz instead of downloading")
@@ -56,6 +61,27 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command in ("open-rerun", "open-foxglove"):
         return _open(args)
+    if args.command == "traj-compare":
+        from collections import defaultdict
+
+        from robot_dashboards import traj_compare_views
+        from robot_dashboards.dashboard import catalog
+
+        groups: dict[str, list] = defaultdict(list)
+        for entry in catalog.entries(args.root or recorder.roots()):
+            if entry.status == "done":
+                groups[str(entry.manifest.get("deployment") or "runs")].append(entry)
+        for deployment, entries in sorted(groups.items()):
+            if args.deployment and deployment != args.deployment:
+                continue
+            out = args.out / deployment
+            try:
+                index = (traj_compare_views.write_dataset_site(entries, out / "site", deployment) if args.no_workbench
+                         else traj_compare_views.write_workbench(entries, out, deployment))  # fmt: skip
+                print(f"{deployment}: {index}")
+            except ValueError as error:
+                print(f"{deployment}: skipped ({error})")
+        return 0
     if args.command == "catalog":
         from robot_dashboards import rerun_catalog
 

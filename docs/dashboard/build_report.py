@@ -23,17 +23,17 @@ REPORT = MAIN / "reports" / "robot-dashboard-2026-11-30.html"
 REL = "media/robot-dashboard-2026-11-30"
 
 
-def still(name: str, alt: str, width: int = 760) -> str:
+def still(name: str, alt: str, width: int = 680) -> str:
     image = Image.open(MEDIA / f"{name}.jpg").convert("RGB")
     if image.width > width:
         image = image.resize((width, round(image.height * width / image.width)), Image.LANCZOS)
     buffer = io.BytesIO()
-    image.save(buffer, "JPEG", quality=58, optimize=True)
+    image.save(buffer, "JPEG", quality=55, optimize=True)
     data = base64.b64encode(buffer.getvalue()).decode()
     return f'<img src="data:image/jpeg;base64,{data}" alt="{html.escape(alt)}" loading="lazy">'
 
 
-def fig(name: str, caption: str, width: int = 760) -> str:
+def fig(name: str, caption: str, width: int = 680) -> str:
     return f"<figure>{still(name, caption, width)}<figcaption>{caption}</figcaption></figure>"
 
 
@@ -57,6 +57,82 @@ def mosaic_html(doc: dict, tree: object = None) -> str:
     pct = float(tree.get("splitPercentage", 50))
     return (f'<div class="fbox fsplit {tree["direction"]}"><div style="flex:{pct}">{mosaic_html(doc, tree["first"])}</div>'
             f'<div style="flex:{100 - pct}">{mosaic_html(doc, tree["second"])}</div></div>')
+
+
+def round5_section() -> str:
+    """Round 5 (2026-11-30, no input from Zach needed): multi-run coverage and sim-to-real in the catalog, traj_compare's
+    dataset views from run folders, the Foxglove/Lichtblick step prepared to one command."""
+    return f"""
+<section class="update">
+<h2>Update (round 5): coverage and sim-to-real in the catalog; traj_compare's dataset views read run folders</h2>
+<p class="verdict"><b>Built and landed.</b></p>
+<ul>
+  <li><b>Multi-run layouts:</b> each multi-run dataset's drop-down now holds three layouts: <b>Every run overlaid</b> ★,
+  <b>Trajectory coverage</b>, and <b>Sim-to-real arm (real vs mujoco)</b>, the last only where a target has a real run and
+  a sim run.</li>
+  <li><b>traj_compare's views:</b> its <b>dataset report</b> and <b>runs workbench</b> now build from run folders, not
+  traj_compare's own npz folders, as app layouts and as <code>robot-dashboard traj-compare</code>.</li>
+  <li><b>The Foxglove step is one command:</b> the Lichtblick fetch is pinned to the sha256 GitHub publishes, and the Run
+  browser panel is built and tested against the real <code>/api/catalog.json</code>.</li>
+</ul>
+<p>Not run: the 40.8 MB download, so nothing has been loaded in Lichtblick yet.</p>
+<video src="{REL}/hero-multirun.mp4" autoplay muted loop playsinline controls></video>
+<p class="small">The real 0.44 viewer on the UR5e multi-run dataset: the drop-down, then each layout picked from it.
+Headless, played at 7×.</p>
+<div class="grid2">
+{fig("70-dropdown-every-layout", "A multi-run dataset's drop-down: Every run overlaid ★, Trajectory coverage (multi-run), Sim-to-real arm (real vs mujoco, multi-run).")}
+{fig("71-layout-coverage", "Trajectory coverage: traj_compare.coverage's numbers and how the visited share of the q-qd plane grew run by run; tabs with each joint's position and velocity histograms (degrees) and the position × velocity cells.")}
+{fig("71-layout-sim-to-real", "Sim-to-real arm: robot_dashboards' use case on the real run closest in length to the sim run. The answer first (does the sim beat the plan?), then every stream.")}
+{fig("60-app-dataset-report", "In the app: traj_compare's dataset report over 5 UR5e runs read from run folders (mujoco 0.70° worst-joint RMS vs real 1.87°).")}
+{fig("61-app-runs-workbench", "In the app: traj_compare's runs workbench over the same runs (Overview, League, Config × dataset, Targets, Runs).")}
+</div>
+<h3>How</h3>
+<ul>
+  <li><b>Coverage in Rerun</b> (<code>rerun_coverage.py</code>): traj_compare computes coverage, and this only draws its
+  payload: per-joint histograms as bar charts over bin centres in degrees, the q × qd cells as a heat map, and the
+  numbers. Runs are named "name · backend · time", not traj_compare's default <code>traj_&lt;i&gt;</code>.</li>
+  <li><b>Sim-to-real</b> is logged into the combined recording under its own root, like the per-run dashboards. It pairs
+  the sim run with the finished real run closest to it in length, never a fault dump or a calibration. (The first try
+  paired the 150 s soak with a 3 s sim run.) One limit: sim2real_arm's layout is fixed from its own sample, so its
+  per-run tabs (<code>pick_0.5x…</code>) stay empty. The Answer and Across-runs tabs draw these runs. The fix belongs in
+  that dashboard: a layout built from its inputs, as trajectory_comparison's already is.</li>
+  <li><b>The traj_compare adapter</b> (<code>traj_compare_views.py</code>): a run's command is the reference, and its
+  measured joints are one series named by its backend. Its tags, kind and backend become traj_compare tags. All run
+  pages are built up front, so the dashboard serves them statically. It reads through the dashboard's own reader rather
+  than <code>load(Query)</code>, since each page only needs one run on its own clock.</li>
+  <li><b>Lichtblick, one command:</b> <code>scripts/fetch_lichtblick.sh</code> (or <code>robot-dashboard lichtblick fetch</code>)
+  is pinned to v1.31.0, 40,752,745 bytes, sha256 <code>53e82b04…10df</code>, the digest GitHub publishes. A size or digest
+  mismatch installs nothing, and any archive member outside the build is refused. <code>robot-dashboard serve</code> then
+  serves it, and Open in Foxglove opens a Lichtblick tab with the run and the layout.</li>
+  <li><b>The Run browser panel</b> is in the same .foxe as the Pose converter. It lists every run from the dashboard's
+  <code>/api/catalog.json</code> with a filter. A click opens the run (Lichtblick's link when served, else Foxglove's),
+  and an event chip seeks to the event on the player's clock.</li>
+  <li><b>Fixed along the way:</b>
+    <ul>
+      <li>A URL that only changed <code>layout=</code> didn't redraw the app.</li>
+      <li>Under run/1.2's epoch clock, events in both renderers were placed ~56 years late (now on the run's clock).</li>
+      <li><code>catalog.json</code> keeps epoch <code>start</code>/<code>end</code> and states the run clock as
+      <code>t_run_start</code>.</li>
+    </ul></li>
+</ul>
+<h3>Proved (round 5)</h3>
+<ul>
+  <li><b>The real 0.44 drop-down</b> on the UR5e multi-run dataset: each new layout picked from it (stills above).
+  <b>The real app</b> drew the dataset report and the workbench from run folders.</li>
+  <li><b>Tests:</b>
+    <ul>
+      <li><code>tests/test_traj_compare_views.py</code> (4): run → traj_compare Run, the report and workbench written, the
+      app serving it (path traversal refused), and coverage plus sim-to-real in the multi-run recording.</li>
+      <li><code>tests/test_foxglove_extension.py</code> (4): the converter, the .foxe, the 3D tab, and the Run browser in
+      node against a real <code>/api/catalog.json</code> (lists, filters, opens, seeks on the epoch clock).</li>
+      <li><code>tests/test_lichtblick.py</code> (5): the pinned-digest refusal and path safety, on a fixture archive.</li>
+    </ul></li>
+</ul>
+<h3>Needs you</h3>
+<ul><li>The Lichtblick download: run <code>scripts/fetch_lichtblick.sh</code>. Then a live check is one click: Open in
+Foxglove on any run.</li></ul>
+</section>
+"""
 
 
 def dropdown_section() -> str:
@@ -385,7 +461,8 @@ def main() -> None:
 <header>
   <p class="eyebrow">robot_dashboards · 2026-11-30 · Claude Code (Opus 5.5)</p>
   <h1>Robot Dashboard: one door to every run</h1>
-  <p class="small">Newest first: round 4 (every dashboard in Rerun's layout drop-down), round 3 (Rerun's catalog as the
+  <p class="small">Newest first: round 5 (coverage, sim-to-real, traj_compare's views, the Foxglove step prepared),
+  round 4 (every dashboard in Rerun's layout drop-down), round 3 (Rerun's catalog as the
   dashboard), then round 2 (layouts, Foxglove and Rerun
   backdoors, sources), then round 1 (the app).</p>
   <p class="verdict"><b>Built and landed.</b> <code>robot-dashboard serve</code> opens D1's side-rail shell with D4's Home,
@@ -394,6 +471,8 @@ def main() -> None:
   Verified in the real app on 11 seeded runs. A run that is still recording, or crashed, is drawn up to its last flushed
   second, and the page says so (data_recorder e2e51ac flushes every second).</p>
 </header>
+
+{round5_section()}
 
 {dropdown_section()}
 

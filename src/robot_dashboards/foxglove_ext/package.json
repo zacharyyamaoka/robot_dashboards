@@ -1,7 +1,7 @@
 {
   "name": "robot-dashboard-converters",
   "displayName": "Robot Dashboard converters",
-  "description": "robot_msgs JSON messages as Foxglove schemas: geometry/Pose and geometry/PoseStamped -> foxglove.PoseInFrame, so the 3D panel draws a run's /tcp (data_recorder PEP 0001 section 6).",
+  "description": "robot_msgs JSON messages as Foxglove schemas (geometry/Pose and geometry/PoseStamped -> foxglove.PoseInFrame, so the 3D panel draws a run's /tcp; data_recorder PEP 0001 section 6), and a Run browser panel over the Robot Dashboard's run catalog.",
   "publisher": "bam",
   "version": "0.1.0",
   "license": "MIT",

@@ -414,7 +414,7 @@ def groups_of(entries: Sequence[Any]) -> dict[str, list[Any]]:
     return {k: sorted(v, key=lambda e: e.manifest["started_utc"]) for k, v in found.items() if len(v) >= 2}
 
 
-def multi_rrd(target: str, entries: Sequence[Any], out: Path) -> Path:
+def multi_rrd(target: str, entries: Sequence[Any], out: Path) -> tuple[Path, list[dict[str, Any]]]:
     """Every run on one target overlaid: robot_viewer's composed page with one source per run (catalog.robot_run, the
     app's own multi-run view), as one recording of the `<robot>_multi_run` dataset.
 
@@ -426,6 +426,7 @@ def multi_rrd(target: str, entries: Sequence[Any], out: Path) -> Path:
     import hashlib
 
     import rerun as rr
+    import rerun.blueprint as rrb
 
     from robot_dashboards import robot_viewer as rv
     from robot_dashboards.dashboard import catalog
@@ -445,12 +446,88 @@ def multi_rrd(target: str, entries: Sequence[Any], out: Path) -> Path:
         name=f"every run on {target}", kind="multi-run", target=target, n_runs=len(names), sources=", ".join(names),
         runs=", ".join(e.run_id for e in entries), backends=", ".join(sorted({str(e.manifest.get('backend')) for e in entries})),
         notes=" · ".join(notes) or "-"))  # fmt: skip
-    rv._fill(rec, description, run, {"urdf": urdf})
+    overlay = _Writer(rec, None)
+    rv._fill(overlay, description, run, {"urdf": urdf})
+    pages: list[tuple[str, str, Any, set[str]]] = []  # (key, name, blueprint, the /world subtrees it wrote)
+    # the trajectory coverage of the group's measured runs (traj_compare computes it, rerun_coverage only draws it)
+    coverage = _coverage_payload(target, entries)
+    if coverage is not None:
+        from robot_dashboards import rerun_coverage
+
+        rerun_coverage.log_coverage(rec, coverage)
+        pages.append(("trajectory_coverage", "Trajectory coverage (multi-run)",
+                      rrb.Blueprint(rerun_coverage.coverage_blueprint(coverage), collapse_panels=True), set()))  # fmt: skip
+    # the sim-to-real arm on the group's real run and one sim run (robot_dashboards' use case, its own logger)
+    pair = _real_and_sim(entries)
+    if pair is not None:
+        import robot_dashboards as dash
+        from robot_dashboards.layouts.usecases import sim2real_arm_ticks
+        from robot_dashboards.viewers.rerun import _write
+
+        writer = _Writer(rec, "sim2real_arm")
+        _write(writer, dash.get("sim2real_arm").renderer("rerun"), sim2real_arm_ticks(list(pair)))
+        sim_page = prefix_blueprint(dash.get("sim2real_arm").renderer("rerun").blueprint(), "sim2real_arm")
+        pages.append(("sim2real_arm", f"Sim-to-real arm ({pair[0].manifest.get('backend')} vs "
+                      f"{pair[1].manifest.get('backend')}, multi-run)", sim_page, writer.world))  # fmt: skip
     rec.flush()
     rec.disconnect()
     tmp.replace(out)
-    page.save(APP, str(out.with_suffix(".rbl")))  # registered as its dataset's default (a catalog ignores embedded ones)
-    return out
+    # registered on its dataset (a catalog ignores a blueprint inside a recording), the overlay the default
+    layouts = [{"key": "multi_run_overlay", "name": "Every run overlaid (multi-run)",
+                "path": str(_save_page(narrow_3d(page, overlay.world), out, "multi_run_overlay")), "default": True}]
+    for key, name, blueprint, world in pages:
+        if world:
+            narrow_3d(blueprint, world)
+        layouts.append({"key": key, "name": name, "path": str(_save_page(blueprint, out, key)), "default": False})
+    return out, layouts
+
+
+def _save_page(blueprint: Any, rrd: Path, key: str) -> Path:
+    target = rrd.parent.parent / "_blueprints" / rrd.parent.name / f"{rrd.stem}.{key}.rbl"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    blueprint.save(APP, str(target))
+    return target.resolve()
+
+
+def _coverage_payload(target: str, entries: Sequence[Any]) -> Any:
+    """traj_compare's coverage of the group's measured joint trajectories (None when it cannot be computed)."""
+    from robot_dashboards.layouts.usecases import _joint, _state, _streams
+
+    try:
+        from traj_compare.coverage import analyze
+
+        trajectories: dict[str, Any] = {}
+        for entry in entries:
+            state = _state(_streams(entry))
+            if state is None:
+                continue
+            # WHY named: traj_compare names unnamed trajectories traj_<i>; its "runs in the order added" should say which
+            name = f"{entry.manifest.get('name')} · {entry.manifest.get('backend')} · {entry.run_id.split('-')[0][9:15]}"
+            trajectories[name] = _joint(state)
+        if len(trajectories) < 2:
+            return None
+        return analyze(trajectories, title=target).payload
+    except Exception:  # a group whose joints differ, or no joint stream: no coverage page, said by its absence
+        return None
+
+
+def _real_and_sim(entries: Sequence[Any]) -> tuple[Any, Any] | None:
+    """The sim-to-real pair of a group: the first run of another backend, and the finished real run (not a fault dump or a
+    calibration) closest to it in length; None when there is no such pair or sim2real_arm cannot draw it (UR5e only)."""
+    from robot_dashboards import layouts
+
+    from robot_dashboards.dashboard import catalog
+
+    real = [e for e in entries if e.manifest.get("backend") == "real" and e.status == "done"
+            and e.manifest.get("kind") not in ("fault", "calibration")]  # fmt: skip
+    sims = [e for e in entries if e.manifest.get("backend") not in (None, "real")]
+    if not real or not sims:
+        return None
+    sim = sims[0]
+    # WHY the closest length: the same target can be run once or soaked for minutes; sim vs real compares like with like
+    length = catalog.row(sim)["duration_s"] or 0.0
+    pair = (min(real, key=lambda e: (abs((catalog.row(e)["duration_s"] or 0.0) - length), -e.last_change)), sim)
+    return pair if layouts.get("sim2real_arm").ready(layouts.inputs_of(list(pair))) is None else None
 
 
 # ── sync: every run under the roots -> the catalog folder ──────────────────────────────────────────────────────
@@ -513,19 +590,20 @@ def sync(roots: Sequence[Path] | None = None, out: Path | None = None, rebuild: 
             target_file = out / name / f"{re.sub(r'[^a-z0-9]+', '-', target.lower()).strip('-')}.rrd"
             alive.add(target_file)
             newest = max(e.last_change for e in group)
-            if rebuild or not target_file.is_file() or target_file.stat().st_mtime < newest:
+            pages_file = out / "_blueprints" / name / f"{target_file.stem}.pages.json"
+            if rebuild or not target_file.is_file() or not pages_file.is_file() or target_file.stat().st_mtime < newest:
                 try:
-                    multi_rrd(target, group, target_file)
+                    _, pages = multi_rrd(target, group, target_file)
                 except Exception as error:
                     plan.skipped[f"{name}/{target}"] = f"{type(error).__name__}: {error}"
                     continue
+                pages_file.parent.mkdir(parents=True, exist_ok=True)
+                pages_file.write_text(json.dumps(pages))
             plan.datasets[name] = out / name
-            plan.layouts[name] = [{"key": "multi_run_overlay", "name": "Every run overlaid (multi-run)",
-                                   "path": str(target_file.with_suffix(".rbl").resolve()), "default": True}]  # fmt: skip
+            plan.layouts[name] = json.loads(pages_file.read_text())
     for stale in out.glob("*/*.rrd"):
         if stale not in alive and not stale.parent.name.startswith("_"):
             stale.unlink()
-            stale.with_suffix(".rbl").unlink(missing_ok=True)  # a multi-run overlay's layout beside it
             _world_file(stale).unlink(missing_ok=True)
             plan.removed.append(stale.stem)
     return plan

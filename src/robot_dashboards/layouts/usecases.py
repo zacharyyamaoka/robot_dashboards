@@ -154,10 +154,6 @@ MISSING = {
 OTHER_VIEWS = (
     ("trajectory_coverage", "Trajectory coverage", "traj_compare.coverage",
      "needs adapter: the coverage page takes JointTrajectory lists; a run/1 → trajectories loader and a served page"),
-    ("dataset_report", "Dataset (targets, league, repeatability)", "traj_compare.dataset",
-     "needs adapter: reads traj_compare's own run folders (manifest.json + .npz), not run/1"),
-    ("runs_workbench", "Runs workbench (dataset · target · playback)", "traj_compare.runs_workbench",
-     "needs adapter: built on traj_compare dataset sites (npz + manifest)"),
     ("comparison_report", "A/B comparison report", "traj_compare.report",
      "needs adapter: builds from a traj_compare Comparison of Situations"),
     ("grasp_coverage", "Grasp coverage", "traj_compare.grasp_coverage", "needs adapter: needs a GraspPose topic + outcomes"),
@@ -191,6 +187,15 @@ def _dashboard_layouts() -> list[Layout]:
                               adapter=reason if reason.startswith("needs adapter") else f"needs adapter: {reason}"))  # fmt: skip
     for key, label, where, reason in OTHER_VIEWS:
         out.append(Layout(key, label, USE_CASE, f"{label} ({where})", draw="none", adapter=reason))
+    # traj_compare's dataset views, fed from run folders (robot_dashboards.traj_compare_views): HTML pages, drawn in the app
+    from robot_dashboards.traj_compare_views import _needs_pairs
+
+    out.append(Layout("dataset_report", "Dataset report (traj_compare)", USE_CASE,
+                      "traj_compare's dataset report over the selected runs: targets, the league, every run's page.",
+                      draw="html:dataset_report", takes_max=None, needs=_needs_pairs))  # fmt: skip
+    out.append(Layout("runs_workbench", "Runs workbench (traj_compare)", USE_CASE,
+                      "traj_compare's runs workbench (dataset · target · playback) over the selected runs.",
+                      draw="html:runs_workbench", takes_max=None, needs=_needs_pairs))  # fmt: skip
     return out
 
 

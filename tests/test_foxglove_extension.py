@@ -84,3 +84,54 @@ def test_a_run_with_a_pose_topic_gets_a_3d_tab_in_both_renderers(tmp_path):
     layout_rerun.save(tmp_path / "c.rrd", layouts.Layout("c", "c", "standard", "", spec=layouts.composed_robot),
                       [entry], info)  # fmt: skip
     assert "/world/tcp/real" in read(tmp_path / "c.rrd").data_paths
+
+
+@pytest.mark.skipif(NODE is None, reason="no node")
+def test_the_run_browser_panel_lists_runs_opens_a_link_and_seeks_to_an_event(tmp_path):
+    """The panel against a REAL /api/catalog.json, in node with a fake panel context (Foxglove needs a sign-in)."""
+    from data_recorder.runs import record
+    from robot_msgs.control import ServoState
+
+    from robot_dashboards.dashboard.server import start
+
+    root = tmp_path / "runs"
+    for name, backend in (("arm real", "real"), ("arm sim", "mujoco")):
+        with record(name, kind="dev", deployment="cell", robot="arm", backend=backend, root=root) as run:
+            for k, t in enumerate(np.linspace(0, 1, 6)):
+                run.log("/servo/state", ServoState(name=("j1",), position=[0.1 * k]), t=float(t))
+            run.event("fault", t=0.6, code=33)
+    app = start([root], port=0, cache=tmp_path / "cache" / "viewer", lichtblick_home=False)
+    try:
+        import urllib.request
+
+        doc = json.loads(urllib.request.urlopen(f"{app.url}api/catalog.json").read())
+    finally:
+        app.stop()
+    (tmp_path / "catalog.json").write_text(json.dumps(doc))
+    script = f"""
+const ext = require({json.dumps(str(EXT))});
+const doc = require({json.dumps(str(tmp_path / "catalog.json"))});
+const panels = [];
+ext.activate({{ registerMessageConverter() {{}}, registerPanel: (p) => panels.push(p) }});
+const handlers = {{}};
+const el = {{ innerHTML: "", addEventListener: (k, f) => {{ handlers[k] = f; }} }};
+const seeks = [], visits = [];
+globalThis.fetch = (url) => Promise.resolve({{ json: () => doc }});
+globalThis.location = {{ search: "", assign: (u) => visits.push(u) }};
+const ctx = {{ panelElement: el, initialState: {{}}, seekPlayback: (t) => seeks.push(t), saveState() {{}} }};
+ext.initRunBrowser(ctx).then(() => {{
+  const listed = (el.innerHTML.match(/class="open"/g) || []).length;
+  const pick = (run, ev) => ({{ target: {{ closest: () => ({{ dataset: ev === undefined ? {{ run }} : {{ run, ev }} }}) }} }});
+  handlers.click(pick("0"));
+  handlers.click(pick("1", "0"));
+  handlers.input({{ target: {{ value: "mujoco" }} }});
+  const filtered = (el.innerHTML.match(/class="open"/g) || []).length;
+  console.log(JSON.stringify({{ panels: panels.map((p) => p.name), listed, filtered, visits, seeks }}));
+}});"""
+    out = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert out["panels"] == ["Run browser"]
+    assert out["listed"] == 2 and out["filtered"] == 1
+    assert out["visits"] == [doc["runs"][0]["foxglove_link"]]  # no Lichtblick served here: Foxglove's remote-file link
+    second = doc["runs"][1]
+    epoch = second["events"][0]["start"]
+    assert out["seeks"] == [{"sec": int(epoch), "nsec": round((epoch - int(epoch)) * 1e9)}]  # run/1.2: epoch clock

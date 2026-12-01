@@ -528,7 +528,15 @@ async function start() {
     if (runs.length) setSelection(runs, { push: true });
     go(page);
   }, { once: true });
-  window.addEventListener('hashchange', () => { const h = readHash(); if (h.page !== state.page) go(h.page, { runs: h.runs.length ? h.runs : undefined }); });
+  window.addEventListener('hashchange', () => {
+    const h = readHash();
+    // WHY the layout too: a link that only changes layout= (an agent, a bookmark) must redraw, not keep the old page
+    const layout = h.layout || state.defaultLayout;
+    const layoutChanged = layout !== state.layout;
+    state.layout = layout;
+    if (h.page !== state.page) go(h.page, { runs: h.runs.length ? h.runs : undefined });
+    else if (layoutChanged && state.page === 'robot_viewer') { renderLayoutChip(); loadViewer(); }
+  });
 }
 
 start();
