@@ -51,7 +51,14 @@ def app(tmp_path):
     _seed(root, "sine real", "real", 0.1, epoch=1.7e9)  # an epoch clock: the viewer must still start it at 0
     _seed(root, "sine sim", "mujoco", 0.0)
     _seed(root, "joint-state only", "real", 0.2, urdf=False)
-    _seed(root, "still open", "real", 0.3, close=False)
+    import data_recorder.runs as recorder_runs
+
+    flush = recorder_runs.FLUSH_EVERY_S
+    recorder_runs.FLUSH_EVERY_S = 0.0  # flush on every log: the open run below is all on disk, as after >1 s live
+    try:
+        _seed(root, "still open", "real", 0.3, close=False)
+    finally:
+        recorder_runs.FLUSH_EVERY_S = flush
     served = start([root], port=0, cache=tmp_path / "cache")
     yield served, root
     served.stop()
@@ -135,16 +142,18 @@ def test_a_run_without_a_urdf_still_draws_its_plots_and_says_so(app):
     assert any("no URDF" in n for n in reply["notes"])
 
 
-def test_an_open_run_is_skipped_with_a_note_and_alone_is_an_error(app):
-    served, _ = app
+def test_an_open_run_is_drawn_up_to_its_last_flush_and_says_so(app):
+    served, root = app
     ids = _ids(served)
     reply = _get(served, f"/api/viewer?runs={ids['still open']},{ids['sine sim']}")
     assert reply["ok"]
-    assert [s["run"] for s in reply["sources"]] == [ids["sine sim"]]  # only the closed run is drawn
-    assert any("still open is recording" in n for n in reply["notes"])
-    with pytest.raises(urllib.error.HTTPError) as error:
-        _get(served, f"/api/viewer?runs={ids['still open']}")
-    assert error.value.code == 500
+    assert [s["run"] for s in reply["sources"]] == [ids["still open"], ids["sine sim"]]
+    assert any("still open is recording: drawn up to its last flushed second" in n for n in reply["notes"])
+    entry = catalog.selection_of([ids["still open"]], [root])[0]
+    streams = catalog.read(entry)
+    t, values = streams.topics["/servo/state"]
+    assert np.all(np.diff(t) > 0)  # log-time order, whatever the write order
+    np.testing.assert_allclose(np.stack([v.position for v in values]), _truth(0.3), atol=1e-12)
 
 
 def test_keep_pins_the_run_in_its_run_json(app):

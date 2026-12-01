@@ -77,7 +77,7 @@ today (runs, faults, storage by kind). **Runs** is data-ui's table with tag face
 per-run view, embeds the composed robot viewer below over the selected runs, one source per run, coloured by backend.
 **Ctrl+K** reaches any run, view or action. **Open in Rerun** opens the same page in the native viewer. The selection
 is in the URL (`#robot_viewer?runs=<id>,<id>`). Add a view with one `View(...)` in `dashboard/views.py` plus its page in
-`dashboard/static/app.js`. Seed test runs with `examples/dashboard/seed_runs.py --root <tmp>`. Report:
+`dashboard/static/app.js`. Seed test runs with `examples/dashboard/seed_runs.py --root <tmp>` (a demo root: `~/.cache/robot-dashboard/demo`). Report:
 `reports/robot-dashboard-2026-11-30.html`.
 
 ## Bring your own data

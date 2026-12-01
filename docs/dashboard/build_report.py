@@ -47,8 +47,8 @@ def main() -> None:
   <p class="verdict"><b>Built and landed.</b> <code>robot-dashboard serve</code> opens D1's side-rail shell with D4's Home,
   D2's Runs table, D3's Ctrl+K and D5's "Open in Rerun" on every run. <b>The default per-run view is the composed robot viewer</b>
   (<code>robot_dashboards.robot_viewer</code>), embedded. It reads run/1 folders only, through <code>data_recorder.runs</code>.
-  Verified in the real app on 11 seeded runs. Caveat: a run that is still recording, or crashed, has nothing readable yet
-  (data_recorder buffers whole MCAP chunks). It is skipped with a note.</p>
+  Verified in the real app on 11 seeded runs. A run that is still recording, or crashed, is drawn up to its last flushed
+  second, and the page says so (data_recorder e2e51ac flushes every second).</p>
 </header>
 
 <section>
@@ -89,6 +89,7 @@ different package. Here is how the three candidates compare:</p>
 {fig("01-home", "Home: runs today, faults (fault dumps, error/fault tags, crashed runs), recording now, storage by kind, deployments, latest runs. Each card opens Runs, filtered.")}
 {fig("02-runs", "Runs: data-ui's table (stock), the same element as the side list at full width, so the selection never moves. Facets and query bar come from the kit.")}
 {fig("03-runs-faults", "Home's Faults card opens Runs with <code>has:fault</code> in the query bar.")}
+{fig("10-open-run", "A run still recording (or crashed): drawn up to data_recorder's last one-second flush, with the note above the viewer.")}
 {fig("08-runs-peek", "A run's side peek: every run.json field, then Show in robot viewer · Open in Rerun · Keep. The bulk bar adds Robot viewer, Open in Rerun and Keep for the selection.")}
 </div>
 </section>
@@ -110,7 +111,7 @@ different package. Here is how the three candidates compare:</p>
   <li><b>Tests</b> (<code>tests/test_dashboard.py</code>, 10, real HTTP). Runs are written by <code>record()</code> into tmp_path. A
   hidden ground truth (sine per joint, epoch clock) comes back unchanged on a zero-based timeline. The built .rrd's read-back
   (robot_msg_viz's ruler) has every joint × source and the URDF arm per source, with the blueprint inside. Keep rewrites
-  run.json. An open run is skipped with a note, and alone it is an error. A run without a URDF draws plots only and says so.
+  run.json. An open run is drawn in log-time order with its note. A run without a URDF draws plots only and says so.
   Full suite: 73 passed, 10 skipped.</li>
   <li><b>Seeds</b> (<code>examples/dashboard/seed_runs.py</code>) go only through <code>record()</code>, and it refuses
   <code>/archive/datasets/runs</code>. It seeds E001's six real backend traces (hardware_interface_agent), the real UR5e
@@ -139,10 +140,9 @@ different package. Here is how the three candidates compare:</p>
 <section>
 <h2>Left, and for data_recorder (not edited: its session owns it)</h2>
 <ul>
-  <li><b>data_recorder: an open run has nothing on disk.</b> A 30 s run left open had a 42-byte MCAP. The writer buffers
-  whole chunks, so a crash loses everything since the last chunk, here all of it. That is the exact case the crashed status
-  exists for. Suggest flushing a chunk every ~1 s or ~1 MB, or making <code>read_messages</code> read the chunks that
-  are complete.</li>
+  <li><b>Fixed in data_recorder (e2e51ac, by its session):</b> an open run used to be a 42-byte MCAP header, so a crash lost
+  everything. It now flushes every second and <code>read_messages</code> reads a footerless shard. The dashboard draws
+  such runs instead of skipping them, sorted by log time.</li>
   <li><b>data_recorder: live sinks default on.</b> The uncommitted <code>live</code> default ("auto") streamed these seeds
   into your always-on 9090 viewer once, before I set <code>ROBOT_RUNS_LIVE=off</code>. The seeder and tests now set it off.</li>
   <li><b>Ctrl+K while focus is inside the Rerun iframe</b> opens Rerun's own command palette, because a cross-origin iframe

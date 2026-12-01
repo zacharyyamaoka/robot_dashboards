@@ -112,8 +112,16 @@ def seed_ur5e(root: Path) -> list[str]:
                   tags={"fault": "33 (overcurrent) on wrist_1_joint"}),  # fmt: skip
         _ur5e_run(root, "hand-eye capture", "real", 0.0, 0.02, 4, kind="calibration", keep=True,
                   tags={"twin": "ur5e_twin_v3"}),  # fmt: skip
-        _ur5e_run(root, "jerk ladder r7", "real", 0.03, 0.12, 5, close=False),  # left open: shows as recording/crashed
     ]
+    # left open: shows as recording, then crashed after 10 min. WHY flush every log: the seeder writes 3 s of samples in
+    # well under data_recorder's 1 s flush period; a live run that long would be on disk all but its last second
+    import data_recorder.runs as recorder_runs
+
+    flush, recorder_runs.FLUSH_EVERY_S = recorder_runs.FLUSH_EVERY_S, 0.0
+    try:
+        runs.append(_ur5e_run(root, "jerk ladder r7", "real", 0.03, 0.12, 5, close=False))
+    finally:
+        recorder_runs.FLUSH_EVERY_S = flush
     return [r.run_id for r in runs]
 
 

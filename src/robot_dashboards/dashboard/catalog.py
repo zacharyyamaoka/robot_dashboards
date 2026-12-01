@@ -27,7 +27,7 @@ import numpy as np
 from data_recorder import runs as recorder
 
 # bump when the page a cached .rrd holds would change for the same runs
-VIEWER_VERSION = "2"
+VIEWER_VERSION = "3"
 
 
 def entries(roots: Sequence[Path] | None = None) -> list[recorder.Entry]:
@@ -127,7 +127,12 @@ def read(entry: recorder.Entry) -> Streams:
         ts, values = by_topic[topic]
         ts.append(t)
         values.append(value)
-    return Streams({topic: (np.asarray(ts), values) for topic, (ts, values) in by_topic.items()})
+    topics = {}
+    for topic, (ts, values) in by_topic.items():
+        # WHY sort: an open (recording or crashed) run reads back in write order, not log-time order (data_recorder e2e51ac)
+        order = np.argsort(np.asarray(ts), kind="stable")
+        topics[topic] = (np.asarray(ts)[order], [values[i] for i in order])
+    return Streams(topics)
 
 
 def _stack(values: list[Any], field: str) -> np.ndarray | None:
@@ -229,11 +234,16 @@ def robot_run(selected: Sequence[recorder.Entry]) -> tuple[Any, Any, Path | None
         except Exception as error:
             if entry.status == "done":
                 raise
-            # WHY skip, not fail: an open run's MCAP has no summary yet (data_recorder buffers whole chunks), so a
-            # recording or crashed run can have nothing readable; the rest of the selection still draws
-            notes.append(f"{entry.manifest.get('name')} is {entry.status}: its MCAP is not closed, nothing readable "
-                         f"yet ({type(error).__name__})")  # fmt: skip
+            notes.append(f"{entry.manifest.get('name')} is {entry.status}: its MCAP could not be read "
+                         f"({type(error).__name__})")  # fmt: skip
             continue
+        if entry.status != "done":
+            # WHY draw it: data_recorder flushes an open run every second (e2e51ac), so a recording or crashed run
+            # holds everything but at most its last second
+            if not streams.topics:
+                notes.append(f"{entry.manifest.get('name')} is {entry.status}: nothing flushed yet")
+                continue
+            notes.append(f"{entry.manifest.get('name')} is {entry.status}: drawn up to its last flushed second")
         starts = [float(t[0]) for t, _ in streams.topics.values() if len(t)]
         made = trajectories(streams, min(starts) if starts else 0.0)
         if not made:
