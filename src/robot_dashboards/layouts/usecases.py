@@ -141,7 +141,8 @@ ADAPTERS: dict[str, tuple[Callable[[Sequence[Any]], list], Callable[[L.Inputs], 
 MISSING = {
     "trajectory_generation": "needs a waypoints topic (Waypoint / WaypointAction) and a trajectory with JointLimits",
     "pick_and_place": "needs waypoints, a GraspPose and a tool PoseTrajectory topic (assumes a UR5e)",
-    "grasping": "needs a PointCloud topic and GraspPose candidates",
+    "grasping": "needs colour/depth Image, a score heatmap Image, item masks + Detection2DArray and GraspPose candidates per "
+    "frame (run folders carry no grasp proposals yet; bam_grasp_viewer tools/grasp_rerun.py streams them from saved frames)",
     "object_detection": "needs Image + Detection2DArray topics (camera frames live in media/*.mp4, not the MCAP)",
     "detection_3d": "needs PointCloud, Detection3DArray, CameraInfo topics",
     "rgbd_camera": "needs rgb/depth Image + CameraInfo topics (camera frames live in media/*.mp4)",
