@@ -253,7 +253,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _catalog(self, layout_key: str) -> dict:
         """Every run as the Foxglove Run browser panel lists it: what it is, its chunks over HTTP, its deep links (with
-        this layout written beside them), and its events on the run's own clock (run/1.2: events.jsonl is epoch)."""
+        this layout written beside them), and its events: epoch `start`/`end` as recorded, plus `t_run_start`/`t_run_end`
+        on the run's own clock (0 at the run's `t0_epoch`)."""
         base = f"http://{self.app.host}:{self.app.port}"
         layout = layouts.get(layout_key)
         out = []
@@ -273,10 +274,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         event = json.loads(line)
                     except ValueError:
                         continue
-                    events.append({"name": event.get("name"), "t": round(float(event.get("start", 0.0)) - epoch, 3),
+                    start = float(event.get("start", 0.0))
+                    end = float(event.get("end", start))
+                    # WHY both: the run folder's rule is epoch seconds everywhere but read_messages() (data_recorder,
+                    # 2026-11-30); the panel seeks on the run's clock, so it is given too, named, never guessed
+                    events.append({"name": event.get("name"), "start": start, "end": end,
+                                   "t_run_start": round(start - epoch, 3), "t_run_end": round(end - epoch, 3),
                                    "fields": event.get("fields") or {}})  # fmt: skip
             out.append({k: row[k] for k in ("id", "name", "deployment", "robot", "backend", "kind", "status", "started",
                                             "duration_s", "fault")} | {"chunk_urls": chunks, "events": events,
+                                                                       "t0_epoch": epoch or None,
                        **render.foxglove_links(chunks, layout_url, lichtblick=self.app.lichtblick_url)})  # fmt: skip
         return {"schema": "robot-dashboard-catalog/1", "layout": layout.key, "runs": out}
 

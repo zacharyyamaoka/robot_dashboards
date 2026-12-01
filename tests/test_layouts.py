@@ -223,6 +223,7 @@ def test_the_catalog_json_lists_every_run_with_chunks_links_and_events_on_its_cl
         real = by_id[ids["real"]]
         assert real["chunk_urls"] and all(u.startswith(app.url.rstrip("/") + "/runs/") for u in real["chunk_urls"])
         assert real["foxglove_link"].startswith("foxglove://open?ds=remote-file&ds.url=")
-        assert [(e["name"], e["t"]) for e in real["events"]] == [("segment", 0.0), ("fault", 0.7)]  # the run's clock
+        assert [(e["name"], e["t_run_start"]) for e in real["events"]] == [("segment", 0.0), ("fault", 0.7)]
+        assert real["t0_epoch"] and real["events"][1]["start"] == pytest.approx(real["t0_epoch"] + 0.7, abs=1e-3)
     finally:
         app.stop()
