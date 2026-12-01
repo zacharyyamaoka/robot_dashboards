@@ -75,7 +75,12 @@ def foxglove_export(layout: layouts.Layout, entry: Any, out_dir: Path) -> dict[s
     mcaps = [str(c.path) for c in recorder.chunks(entry.path)] or [str(p) for p in sorted(entry.path.glob("run*.mcap"))]
     app = FOXGLOVE_APP if Path(FOXGLOVE_APP).exists() else (shutil.which("foxglove-studio") or "foxglove-studio")
     problems = foxglove.validate(doc, {t.topic for t in layouts.inputs_of([entry]).topics}) if layout.foxglove is None else []
+    from robot_dashboards import foxglove_ext
+
+    # the converters the layout needs (robot_msgs Pose -> foxglove.PoseInFrame), installed once by dropping the .foxe
+    extension = foxglove_ext.package(out_dir / "robot-dashboard-converters.foxe")
     return {"layout": str(target), "layout_name": target.stem, "mcaps": mcaps, "argv": [app, *mcaps],
+            "extension": str(extension),
             "panels": len(doc.get("configById", {})), "problems": problems,
             "how": f"Foxglove ▸ Layouts ▸ Import from file… ▸ {target} (once per robot; then pick “{target.stem}”)"}
 

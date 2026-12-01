@@ -92,8 +92,9 @@ def log_spec(rec: rr.RecordingStream, node: L.Node, entries: Sequence[Any], sour
     nodes = list(L.walk(node))
     series = {s for n in nodes if isinstance(n, L.Plot) for s in n.series}
     raw_topics = {n.topic for n in nodes if isinstance(n, L.RawMessages)}
+    pose_topics = {t for n in nodes if isinstance(n, L.Scene3D) for t in n.topics}
     want_events = any(isinstance(n, L.EventLog) for n in nodes)
-    wanted = {s.topic for s in series} | raw_topics | ({"/events"} if want_events else set())
+    wanted = {s.topic for s in series} | raw_topics | pose_topics | ({"/events"} if want_events else set())
     notes: list[str] = []
     from robot_dashboards.dashboard.catalog import source_colours
 
@@ -129,8 +130,18 @@ def log_spec(rec: rr.RecordingStream, node: L.Node, entries: Sequence[Any], sour
             if topic == "/events" and want_events and isinstance(value, dict):
                 fields = value.get("fields") or {}
                 text = f"{value.get('name')}" + (f"  {json.dumps(fields)}" if fields else "")
-                rec.set_time(TIMELINE, duration=float(value.get("start", t)) - (t0 or 0.0))
+                # WHY the message's own log time, not value["start"]: since run/1.2 an event's start field is epoch
+                # seconds while read_messages gives the run's clock; the /events message is logged at its start
+                rec.set_time(TIMELINE, duration=rel)
                 rec.log(f"/events/{source}", rr.TextLog(text, level="INFO"))
+            if topic in pose_topics and isinstance(value, dict):
+                pose = value.get("pose", value)  # PoseStamped carries its Pose under "pose"
+                p, q = pose.get("position") or {}, pose.get("orientation") or {}
+                rec.set_time(TIMELINE, duration=rel)
+                rec.log(f"/world{raw_entity(topic).removeprefix('/raw')}/{_part(source)}", rr.Transform3D(
+                    translation=[p.get("x", 0.0), p.get("y", 0.0), p.get("z", 0.0)],
+                    quaternion=rr.Quaternion(xyzw=[q.get("x", 0.0), q.get("y", 0.0), q.get("z", 0.0), q.get("w", 1.0)])),
+                    rr.TransformAxes3D(0.1))  # fmt: skip
             if topic in raw_topics:
                 raw_count[topic] += 1
                 if raw_count[topic] <= RAW_CAP:

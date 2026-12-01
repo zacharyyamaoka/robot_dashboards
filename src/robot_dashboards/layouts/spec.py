@@ -43,6 +43,7 @@ class Plot:
 @dataclass(frozen=True)
 class Scene3D:
     title: str = "3D"
+    topics: tuple[str, ...] = ()  # pose topics drawn in it (robot_msgs Pose / PoseStamped; Foxglove via the converter)
 
 
 @dataclass(frozen=True)

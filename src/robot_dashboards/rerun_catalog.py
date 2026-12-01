@@ -113,6 +113,8 @@ def run_rrd(entry: Any, out: Path, use_cases: Sequence[str] = USE_CASES) -> Path
     colour = rv.NAMED_COLOURS.get(str(entry.manifest.get("backend")), rv.NAMED_COLOURS["real"])
     events = _events(entry)
     t0 = _t0(entry)
+    # WHY: since run/1.2, events.jsonl holds epoch seconds and read_messages the run's own clock (0 at t0_epoch)
+    epoch = float(entry.manifest.get("t0_epoch") or 0.0)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp.rrd")
     rec = rr.RecordingStream(APP, recording_id=entry.run_id)
@@ -128,7 +130,7 @@ def run_rrd(entry: Any, out: Path, use_cases: Sequence[str] = USE_CASES) -> Path
 
     worlds.update(_log_use_cases(rec, entry, use_cases))
     for event in events:
-        rec.set_time(TIMELINE, duration=float(event.get("start", 0.0)) - t0)
+        rec.set_time(TIMELINE, duration=float(event.get("start", 0.0)) - epoch - t0)
         fields = event.get("fields") or {}
         text = event["name"] + (f"  {json.dumps(fields, separators=(', ', ': '))}" if fields else "")
         level = "WARN" if EVENT_WARN.search(event["name"]) or EVENT_WARN.search(json.dumps(fields)) else "INFO"

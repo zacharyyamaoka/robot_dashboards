@@ -35,7 +35,9 @@ def node_of(node: L.Node) -> dict[str, Any]:
     if isinstance(node, L.EventLog):
         return fl.state_transitions([f"{node.topic}.name"], node.title)
     if isinstance(node, L.Scene3D):
-        return fl.three_d(node.title)
+        # its pose topics are robot_msgs Pose / PoseStamped: the shipped converter extension (foxglove_ext) turns them
+        # into foxglove.PoseInFrame, which the stock 3D panel draws
+        return fl.panel("3D", {"topics": {t: {"visible": True} for t in node.topics}}, node.title)
     if isinstance(node, L.Note):
         return fl.markdown(f"# {node.title}\n\n{node.markdown}", node.title)
     if isinstance(node, L.Split):

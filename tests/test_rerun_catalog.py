@@ -166,3 +166,15 @@ def test_each_page_3d_view_shows_only_the_world_it_wrote(corpus, tmp_path):
     assert "/world/run/magnifier" in worlds["trajectory_comparison"]
     assert "/world/run/magnifier" not in worlds["composed_robot"]
     assert worlds["robot_state"] == {"/world/arm/robot"}  # its own arm, apart from the composed one
+
+
+def test_events_land_on_the_runs_own_clock(corpus):
+    """run/1.2: events.jsonl holds epoch seconds, read_messages the run's clock; the catalog puts events back on it."""
+    root, ids = corpus
+    from robot_dashboards.dashboard import catalog
+
+    entry = catalog.selection_of([ids["a"]], [root])[0]
+    epoch = float(entry.manifest.get("t0_epoch") or 0.0)
+    t0 = rerun_catalog._t0(entry)
+    times = [float(e["start"]) - epoch - t0 for e in rerun_catalog._events(entry)]
+    assert times == pytest.approx([0.2, 0.4], abs=1e-3)

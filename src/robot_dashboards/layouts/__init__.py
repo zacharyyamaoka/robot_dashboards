@@ -165,8 +165,19 @@ def composed_robot(info: L.Inputs) -> L.Node:
     tabs: list[tuple[str, L.Node]] = [("Joints", L.grid(joints, 3))] if joints else []
     if info.has_events:
         tabs.append(("Events", L.Split("row", (L.EventLog(), L.RawMessages("/events")), (0.6, 0.4))))
+    poses = pose_topics(info)
+    if poses:
+        tabs.append(("3D", L.Scene3D("3D · " + ", ".join(poses), poses)))
     tabs.append(("Raw", raw_topics(info)))
     return L.Tabs(tuple(tabs))
+
+
+POSE_TYPES = ("Pose", "PoseStamped")
+
+
+def pose_topics(info: L.Inputs) -> tuple[str, ...]:
+    """Topics carrying a robot_msgs Pose or PoseStamped (e.g. /tcp): the 3D tab draws them."""
+    return tuple(t.topic for t in info.topics if t.type.split("/")[-1] in POSE_TYPES)
 
 
 def events_timeline(info: L.Inputs) -> L.Node:
