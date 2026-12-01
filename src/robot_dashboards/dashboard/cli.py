@@ -40,6 +40,8 @@ def main(argv: list[str] | None = None) -> int:
     cat.add_argument("--web", action="store_true", help="also serve the web viewer, pointed at the catalog")
     cat.add_argument("--sync-only", action="store_true", help="convert and write layouts, start nothing")
     cat.add_argument("--rebuild", action="store_true", help="convert every run again (after a converter change)")
+    cat.add_argument("--use-cases", default=None, help="per-run dashboards logged into each run: trajectory_comparison,"
+                     "robot_state (default: both) or none")  # fmt: skip
     args = parser.parse_args(argv)
 
     from data_recorder import runs as recorder

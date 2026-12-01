@@ -42,6 +42,16 @@ ENV = Path(os.environ.get("ROBOT_DASHBOARD_RERUN_ENV", Path.home() / ".local" / 
                           f"rerun-{RERUN_VERSION.rsplit('.', 1)[0]}"))  # fmt: skip
 REGISTER = Path(__file__).with_name("rerun_catalog_register.py")
 CATALOG_LAYOUTS = ("composed_robot", "joint_tracking", "events_timeline")
+# per-run use-case dashboards whose data is logged into each run's .rrd (their own logger), each a named blueprint
+USE_CASES = ("trajectory_comparison", "robot_state")
+# WHY these names: they are what the 0.44 layout drop-down shows; Zach reads them there ("view as the composed robot,
+# then switch to any of the other robot dashboards views per run"), so they are said the way he says them
+TITLES = {"composed_robot": "Composed robot", "joint_tracking": "Joint tracking", "events_timeline": "Events",
+          "trajectory_comparison": "Trajectory comparison (command vs measured)", "robot_state": "Robot state (10 Hz)"}
+# WHY 10 Hz for robot_state in the catalog: it logs its whole live page per tick (a 150 s, 50 Hz soak: 7500 ticks,
+# 54 s, 31 MB of .rrd, measured 2026-11-30), while the same run's full-rate joints are already in the composed page.
+# Its name says the rate, so the page never passes 10 Hz off as the recording rate.
+TICK_HZ = {"robot_state": 10.0}
 EVENT_WARN = re.compile(r"fault|fail|error|abort|estop|collision", re.I)
 
 
@@ -89,7 +99,7 @@ def _events(entry: Any) -> list[dict]:
     return out
 
 
-def run_rrd(entry: Any, out: Path) -> Path:
+def run_rrd(entry: Any, out: Path, use_cases: Sequence[str] = USE_CASES) -> Path:
     """Write one run as a catalog .rrd (module docstring). Raises when the run holds nothing to draw."""
     import rerun as rr
 
@@ -111,9 +121,12 @@ def run_rrd(entry: Any, out: Path) -> Path:
     rec.send_property("run", rr.AnyValues(**_properties(entry, events)))
     # WHY no blueprint inside: a recording's own blueprint overrides the dataset's registered default, and the 0.44
     # layout switcher then shows "<unnamed>" (measured 2026-11-30); the catalog's composed_robot is the default instead
-    rv._fill(rec, description, single, {"urdf": urdf, "colours": {SOURCE: colour}})
+    composed = _Writer(rec, None)
+    rv._fill(composed, description, single, {"urdf": urdf, "colours": {SOURCE: colour}})
+    worlds = {"composed_robot": composed.world}
     from robot_msg_viz import TIMELINE
 
+    worlds.update(_log_use_cases(rec, entry, use_cases))
     for event in events:
         rec.set_time(TIMELINE, duration=float(event.get("start", 0.0)) - t0)
         fields = event.get("fields") or {}
@@ -123,7 +136,62 @@ def run_rrd(entry: Any, out: Path) -> Path:
     rec.flush()
     rec.disconnect()
     tmp.replace(out)
+    _world_file(out).parent.mkdir(parents=True, exist_ok=True)
+    _world_file(out).write_text(json.dumps({k: sorted(v) for k, v in worlds.items()}))
     return out
+
+
+def _world_file(rrd: Path) -> Path:
+    """Where `run_rrd` records which /world subtrees each page wrote (beside the dataset folder, not in it: the server
+    loads every file in a dataset folder)."""
+    return rrd.parent.parent / "_worlds" / rrd.parent.name / f"{rrd.stem}.json"
+
+
+def _worlds_of(rrds: Sequence[Path]) -> dict[str, set[str]]:
+    found: dict[str, set[str]] = defaultdict(set)
+    for rrd in rrds:
+        try:
+            for key, subtrees in json.loads(_world_file(rrd).read_text()).items():
+                found[key] |= set(subtrees)
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+def _use_cases_for(entry: Any) -> list[str]:
+    from robot_dashboards import layouts
+
+    info = layouts.inputs_of([entry])
+    return [key for key in USE_CASES if layouts.get(key).ready(info) is None]
+
+
+def _log_use_cases(rec: Any, entry: Any, wanted: Sequence[str] = USE_CASES) -> dict[str, set[str]]:
+    """Each per-run use-case dashboard this run can feed, logged into the run's own recording with the dashboard's own
+    logger (robot_dashboards.viewers.rerun._write), so its registered blueprint draws this run.
+
+    WHY one recording, not a recording per dashboard: a catalog segment is one recording, and the drop-down switches
+    blueprints over it. Entity overlap measured 2026-11-30: robot_state shares nothing with the composed page;
+    trajectory_comparison writes the same URDF arm at /world/run/robot with the same measured joints (identical data)."""
+    import robot_dashboards as dash
+    from robot_dashboards.layouts.usecases import ADAPTERS
+    from robot_dashboards.viewers.rerun import _write
+
+    done: dict[str, set[str]] = {}
+    for key in _use_cases_for(entry):
+        if key not in wanted:
+            continue
+        ticks = ADAPTERS[key][0]([entry])
+        if key in TICK_HZ and len(ticks) > 1 and ticks[0][0] is not None:
+            keep, last = [], None
+            for tick in ticks:
+                if last is None or tick[0] - last >= 1.0 / TICK_HZ[key] - 1e-9:
+                    keep.append(tick)
+                    last = tick[0]
+            ticks = keep
+        writer = _Writer(rec, key)
+        _write(writer, dash.get(key).renderer("rerun"), ticks)
+        done[key] = writer.world
+    return done
 
 
 def _t0(entry: Any) -> float:
@@ -162,7 +230,105 @@ def _catalog_resolver(tree: Any):
     return resolve
 
 
-def blueprints(entries: Sequence[Any], out_dir: Path) -> list[dict[str, Any]]:
+WORLD = "/world"
+
+
+def _world_root(path: str) -> str | None:
+    """The 3-deep `/world/<part>/<thing>` subtree a path is in (where one page's 3D content ends and another's starts)."""
+    parts = str(path).strip("/").split("/")
+    if not parts or parts[0] != WORLD.strip("/"):
+        return None
+    return "/" + "/".join(parts[:3])
+
+
+class _Writer:
+    """One page's view of the run's recording in the catalog.
+
+    - Every entity it writes OUTSIDE /world lands under `/<root>` (`root=None`: left where it is). WHY (measured
+      2026-11-30): trajectory_comparison and robot_state both write `/positions/<joint>`; in one recording each plot drew
+      the other's lines.
+    - /world stays shared: 3D content is placed by named frames (robot_msgs mounts an arm on `tf#/world/<part>`, its URDF
+      loader sends chunks with link frames), so moving it would cut the arm off its frames. Instead the 3-deep /world
+      subtrees it touches are recorded (`world`), and each page's 3D view is narrowed to its own (`narrow_3d`).
+    - Its own `send_blueprint` is dropped: the dataset's registered blueprints are the catalog's."""
+
+    def __init__(self, rec: Any, root: str | None) -> None:
+        self._rec = rec
+        self._root = None if root is None else "/" + root.strip("/")
+        self.world: set[str] = set()
+
+    def _path(self, path: Any) -> str:
+        text = "/" + str(path).lstrip("/") if str(path) else "/"
+        if (found := _world_root(text)) is not None:
+            self.world.add(found)
+            return text
+        if self._root is None:
+            return text
+        return self._root if text == "/" else f"{self._root}{text}"
+
+    def send_blueprint(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+    def log(self, entity_path: Any, *args: Any, **kwargs: Any) -> Any:
+        return self._rec.log(self._path(entity_path), *args, **kwargs)
+
+    def send_columns(self, entity_path: Any, *args: Any, **kwargs: Any) -> Any:
+        return self._rec.send_columns(self._path(entity_path), *args, **kwargs)
+
+    def send_chunks(self, chunks: Any, *args: Any, **kwargs: Any) -> Any:
+        moved = []
+        for chunk in chunks:
+            path = self._path(chunk.entity_path)
+            moved.append(chunk if path == chunk.entity_path else chunk.with_entity_path(path))
+        return self._rec.send_chunks(moved, *args, **kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._rec, name)
+
+
+def _move(path: str, root: str) -> str:
+    sign, body = "", path
+    for mark in ("+ ", "- "):
+        if path.startswith(mark):
+            sign, body = mark, path[len(mark):]
+    if body.startswith("/") and not (body == WORLD or body.startswith(WORLD + "/")):
+        body = root if body == "/" else f"{root}{body}"
+    return sign + body
+
+
+def _views(node: Any):
+    if hasattr(node, "class_identifier"):
+        yield node
+    for child in getattr(node, "contents", None) or []:
+        if not isinstance(child, str):
+            yield from _views(child)
+
+
+def prefix_blueprint(blueprint: Any, root: str) -> Any:
+    """`blueprint` (in place) with every non-3D view's origin and absolute contents under `/<root>` (as `_Writer`
+    moved its data); 3D views keep theirs (/world is shared) for `narrow_3d`."""
+    root = "/" + root.strip("/")
+    for view in _views(getattr(blueprint, "root_container", blueprint)):
+        if "3D" in str(view.class_identifier):
+            continue
+        if isinstance(view.origin, str):
+            view.origin = _move(view.origin, root)
+        if isinstance(view.contents, (list, tuple)):
+            view.contents = [_move(c, root) if isinstance(c, str) else c for c in view.contents]
+    return blueprint
+
+
+def narrow_3d(blueprint: Any, world: set[str]) -> Any:
+    """Every 3D view of `blueprint` (in place) shows only the /world subtrees its page wrote (and /world itself)."""
+    contents = [WORLD] + [f"{w}/**" for w in sorted(world) if w != WORLD]  # /world itself: its view coordinates only
+    for view in _views(getattr(blueprint, "root_container", blueprint)):
+        if "3D" in str(view.class_identifier):
+            view.contents = list(contents)
+    return blueprint
+
+
+def blueprints(entries: Sequence[Any], out_dir: Path, use_cases: Sequence[str] = USE_CASES,
+               worlds: dict[str, set[str]] | None = None) -> list[dict[str, Any]]:  # fmt: skip
     """Write the catalog layouts for one dataset's runs as .rbl files; returns [{name, path, default}]."""
     import rerun.blueprint as rrb
 
@@ -182,10 +348,14 @@ def blueprints(entries: Sequence[Any], out_dir: Path) -> list[dict[str, Any]]:
     resolve = _catalog_resolver(tree)
     names_by_topic = {t.topic: t.joints for t in info.topics}
     written = []
+    worlds = worlds or {}
     _, page = rv.recording(description, single, urdf=urdf, application_id=APP)
+    if worlds.get("composed_robot"):
+        narrow_3d(page, worlds["composed_robot"])
     target = out_dir / "composed_robot.rbl"
     page.save(APP, str(target))
-    written.append({"name": "composed_robot", "path": str(target.resolve()), "default": True})
+    written.append({"key": "composed_robot", "name": TITLES["composed_robot"], "path": str(target.resolve()),
+                    "default": True})  # fmt: skip
 
     def entity(series: Any) -> str | None:
         return resolve(series, names_by_topic.get(series.topic, ()))
@@ -211,8 +381,74 @@ def blueprints(entries: Sequence[Any], out_dir: Path) -> list[dict[str, Any]]:
             continue
         target = out_dir / f"{key}.rbl"
         rrb.Blueprint(layout_rerun.blueprint_of(node, entity=entity), collapse_panels=True).save(APP, str(target))
-        written.append({"name": key, "path": str(target.resolve()), "default": False})
+        written.append({"key": key, "name": TITLES[key], "path": str(target.resolve()), "default": False})
+    import robot_dashboards as dash
+
+    for key in use_cases:
+        if layouts.get(key).ready(info):
+            continue
+        target = out_dir / f"{key}.rbl"
+        page = prefix_blueprint(dash.get(key).renderer("rerun").blueprint(), key)
+        if worlds.get(key):
+            narrow_3d(page, worlds[key])
+        page.save(APP, str(target))
+        written.append({"key": key, "name": TITLES[key], "path": str(target.resolve()), "default": False})
     return written
+
+
+# ── multi-run views: one combined recording per group, in a sibling dataset ────────────────────────────────────
+
+MULTI_SUFFIX = "_multi_run"
+
+
+def groups_of(entries: Sequence[Any]) -> dict[str, list[Any]]:
+    """Runs to compare: those of one robot on the same target (`tags.target`), two or more. WHY the target: a
+    comparison only means something over the same commanded motion (sim vs real, before vs after a fix)."""
+    found: dict[str, list[Any]] = defaultdict(list)
+    for entry in entries:
+        target = (entry.manifest.get("tags") or {}).get("target")
+        if target:
+            found[str(target)].append(entry)
+    return {k: sorted(v, key=lambda e: e.manifest["started_utc"]) for k, v in found.items() if len(v) >= 2}
+
+
+def multi_rrd(target: str, entries: Sequence[Any], out: Path) -> Path:
+    """Every run on one target overlaid: robot_viewer's composed page with one source per run (catalog.robot_run, the
+    app's own multi-run view), as one recording of the `<robot>_multi_run` dataset.
+
+    WHY a combined recording written by the sync (the stock Rerun way that works here): a catalog blueprint draws ONE
+    recording, opening several segments gives several recordings side by side, never one overlay, and 0.44 has no
+    dataset-level plot. Each group is its own dataset (`<robot>_multi_run_<target>`), its overlay registered as that
+    dataset's default: a catalog ignores a blueprint inside a recording (measured: it opened in "Heuristic"), and each
+    group's sources differ, so no one blueprint fits two groups."""
+    import hashlib
+
+    import rerun as rr
+
+    from robot_dashboards import robot_viewer as rv
+    from robot_dashboards.dashboard import catalog
+
+    description, run, urdf, notes, drawn = catalog.robot_run(entries)
+    names = [s for _, s in drawn]
+    digest = hashlib.sha1("|".join(e.run_id for e in entries).encode()).hexdigest()[:6]
+    recording_id = f"multi-{re.sub(r'[^a-z0-9]+', '-', target.lower()).strip('-')}-{digest}"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp.rrd")
+    rec, page = rv.recording(description, run, urdf=urdf, application_id=APP,
+                             title=f"multi-run · {target} · {len(names)} runs")  # fmt: skip
+    rec = rr.RecordingStream(APP, recording_id=recording_id)
+    rec.save(str(tmp))
+    rec.send_recording_name(f"multi-run · {target} · {len(names)} runs")
+    rec.send_property("run", rr.AnyValues(
+        name=f"every run on {target}", kind="multi-run", target=target, n_runs=len(names), sources=", ".join(names),
+        runs=", ".join(e.run_id for e in entries), backends=", ".join(sorted({str(e.manifest.get('backend')) for e in entries})),
+        notes=" · ".join(notes) or "-"))  # fmt: skip
+    rv._fill(rec, description, run, {"urdf": urdf})
+    rec.flush()
+    rec.disconnect()
+    tmp.replace(out)
+    page.save(APP, str(out.with_suffix(".rbl")))  # registered as its dataset's default (a catalog ignores embedded ones)
+    return out
 
 
 # ── sync: every run under the roots -> the catalog folder ──────────────────────────────────────────────────────
@@ -236,7 +472,8 @@ class Plan:
                 "removed": self.removed}  # fmt: skip
 
 
-def sync(roots: Sequence[Path] | None = None, out: Path | None = None, rebuild: bool = False) -> Plan:
+def sync(roots: Sequence[Path] | None = None, out: Path | None = None, rebuild: bool = False,
+         use_cases: Sequence[str] = USE_CASES) -> Plan:  # fmt: skip
     """Bring the catalog folder in step with the run roots: a .rrd for each new or changed run, blueprints per dataset,
     and the .rrd of a run that is gone removed (only files this module wrote, under `out`)."""
     from robot_dashboards.dashboard import catalog
@@ -258,17 +495,36 @@ def sync(roots: Sequence[Path] | None = None, out: Path | None = None, rebuild: 
                 drawable.append(entry)
                 continue
             try:
-                run_rrd(entry, target)
+                run_rrd(entry, target, use_cases)
                 plan.written.append(entry.run_id)
                 drawable.append(entry)
             except Exception as error:  # a run with nothing to draw (no joints, unreadable): said, not converted
                 plan.skipped[entry.run_id] = f"{type(error).__name__}: {error}"
         if drawable:
             plan.datasets[dataset] = folder
-            plan.layouts[dataset] = blueprints(drawable, out / "_blueprints" / dataset)
+            worlds = _worlds_of([folder / f"{e.run_id}.rrd" for e in drawable])
+            plan.layouts[dataset] = blueprints(drawable, out / "_blueprints" / dataset, use_cases, worlds)
+    for dataset, entries in sorted(by_dataset.items()):
+        drawable = [e for e in entries if e.run_id in set(plan.written) | set(plan.kept)]
+        for target, group in groups_of(drawable).items():
+            name = f"{dataset}{MULTI_SUFFIX}_{re.sub(r'[^a-z0-9]+', '_', target.lower()).strip('_')}"
+            target_file = out / name / f"{re.sub(r'[^a-z0-9]+', '-', target.lower()).strip('-')}.rrd"
+            alive.add(target_file)
+            newest = max(e.last_change for e in group)
+            if rebuild or not target_file.is_file() or target_file.stat().st_mtime < newest:
+                try:
+                    multi_rrd(target, group, target_file)
+                except Exception as error:
+                    plan.skipped[f"{name}/{target}"] = f"{type(error).__name__}: {error}"
+                    continue
+            plan.datasets[name] = out / name
+            plan.layouts[name] = [{"key": "multi_run_overlay", "name": "Every run overlaid (multi-run)",
+                                   "path": str(target_file.with_suffix(".rbl").resolve()), "default": True}]  # fmt: skip
     for stale in out.glob("*/*.rrd"):
         if stale not in alive and not stale.parent.name.startswith("_"):
             stale.unlink()
+            stale.with_suffix(".rbl").unlink(missing_ok=True)  # a multi-run overlay's layout beside it
+            _world_file(stale).unlink(missing_ok=True)
             plan.removed.append(stale.stem)
     return plan
 
@@ -374,7 +630,8 @@ def main(args: Any) -> int:
     from data_recorder import runs as recorder
 
     roots = args.root or recorder.roots()
-    plan = sync(roots, args.out, rebuild=args.rebuild)
+    use_cases = USE_CASES if args.use_cases is None else tuple(k for k in args.use_cases.split(",") if k and k != "none")
+    plan = sync(roots, args.out, rebuild=args.rebuild, use_cases=use_cases)
     print(f"catalog: {len(plan.written)} written, {len(plan.kept)} unchanged, {len(plan.skipped)} skipped, "
           f"{len(plan.removed)} removed -> {plan.out}")  # fmt: skip
     for run_id, why in plan.skipped.items():

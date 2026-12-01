@@ -23,7 +23,7 @@ REPORT = MAIN / "reports" / "robot-dashboard-2026-11-30.html"
 REL = "media/robot-dashboard-2026-11-30"
 
 
-def still(name: str, alt: str, width: int = 840) -> str:
+def still(name: str, alt: str, width: int = 760) -> str:
     image = Image.open(MEDIA / f"{name}.jpg").convert("RGB")
     if image.width > width:
         image = image.resize((width, round(image.height * width / image.width)), Image.LANCZOS)
@@ -33,7 +33,7 @@ def still(name: str, alt: str, width: int = 840) -> str:
     return f'<img src="data:image/jpeg;base64,{data}" alt="{html.escape(alt)}" loading="lazy">'
 
 
-def fig(name: str, caption: str, width: int = 840) -> str:
+def fig(name: str, caption: str, width: int = 760) -> str:
     return f"<figure>{still(name, caption, width)}<figcaption>{caption}</figcaption></figure>"
 
 
@@ -57,6 +57,99 @@ def mosaic_html(doc: dict, tree: object = None) -> str:
     pct = float(tree.get("splitPercentage", 50))
     return (f'<div class="fbox fsplit {tree["direction"]}"><div style="flex:{pct}">{mosaic_html(doc, tree["first"])}</div>'
             f'<div style="flex:{100 - pct}">{mosaic_html(doc, tree["second"])}</div></div>')
+
+
+def dropdown_section() -> str:
+    """Round 4 (2026-11-30, Zach: "let's go with Rerun for now"): every per-run dashboard in the layout drop-down."""
+    rows = [
+        ("Composed robot ★ (default)", "drop-down, every run", "robot_dashboards.robot_viewer: the URDF arm, one tab per part, every joint"),
+        ("Joint tracking", "drop-down, every run", "the layout spec: command over measured per joint, position / velocity / effort"),
+        ("Events", "drop-down, every run", "run.event() as a log (faults WARN) over every joint's position"),
+        ("Trajectory comparison (command vs measured)", "drop-down, UR5e runs",
+         "robot_dashboards' use case = traj_compare's Target vs run viewer: TCP error mm, joint error °, ×N skeleton; it draws on the shipped UR5e"),
+        ("Robot state (10 Hz)", "drop-down, every run", "robot_dashboards' use case: the now table, the arm, state and health lanes (10 Hz in the catalog)"),
+        ("Every run overlaid (multi-run)", "dataset <robot>_multi_run_<target>",
+         "every run on one target, one source per run, the composed viewer's overlay (E001's six backends; the UR5e plan's real/mujoco/fault runs)"),
+        ("Robot tree (per level)", "pending", "robot_model_viz's per-level pages; waits on its node_of(run)"),
+        ("Trajectory coverage", "multi-run, needs adapter", "traj_compare.coverage is a data-ui/Viser page over many trajectories, not a Rerun recording"),
+        ("Sim-to-real arm (real + sim)", "multi-run, not yet in the catalog", "an adapter exists in the app (layouts); not yet a combined recording here"),
+        ("Dataset / Runs workbench / A-B report", "needs adapter", "traj_compare's own npz + manifest folders, not run/1"),
+        ("JTC / tracking diagnostics", "covered", "robot_controllers has no viewer of its own; tracking is Joint tracking + Trajectory comparison"),
+        ("Perception (detection, RGB-D, grasping, pick-and-place)", "needs adapter", "need image / point-cloud / grasp topics a run does not record yet"),
+    ]
+    table = "".join(f"<tr><td>{html.escape(a)}</td><td>{html.escape(b)}</td><td>{html.escape(c)}</td></tr>" for a, b, c in rows)
+    return f"""
+<section class="update">
+<h2>Update (round 4): every per-run robot dashboard is in Rerun's layout drop-down</h2>
+<p class="verdict"><b>Built and landed.</b> A run opens as <b>Composed robot</b>, and the top-bar drop-down switches the same
+run to <b>Joint tracking</b>, <b>Events</b>, <b>Trajectory comparison (command vs measured)</b> or <b>Robot state (10 Hz)</b>.
+Every one was picked from the real drop-down in the real 0.44 viewer, on the same run. Views that need several runs are
+<b>multi-run</b> datasets: one combined recording per target, with the overlay as their default layout. Not in the drop-down
+yet: the per-level robot tree (waits on robot_model_viz's <code>node_of(run)</code>) and the views that read traj_compare's
+own folders (see the table).</p>
+<video src="{REL}/hero-dropdown.mp4" autoplay muted loop playsinline controls></video>
+<p class="small">The faulted UR5e run, opened at its fault → the drop-down → each layout picked in turn → the multi-run
+datasets (E001's six backends overlaid, then the UR5e plan's runs). The real server and web viewer, headless, played at 12×.</p>
+<div class="grid2">
+{fig("50-dropdown-every-layout", "The drop-down on one run: Composed robot ★ (the dataset's default), Joint tracking, Events, Trajectory comparison (command vs measured), Robot state (10 Hz).")}
+{fig("51-layout-composed-robot", "Composed robot: the URDF arm, every joint in degrees, command (amber) over the run (white).")}
+{fig("51-layout-joint-tracking", "Joint tracking: one plot per joint, Position / Velocity / Effort tabs.")}
+{fig("51-layout-events", "Events: the fault as a WARN row over every joint's position.")}
+{fig("51-layout-trajectory-comparison", "Trajectory comparison: TCP error in mm, each joint's error in degrees, the deviation ×N as a magenta skeleton.")}
+{fig("51-layout-robot-state", "Robot state (10 Hz): the now table, its own arm, state lanes, health lanes (this run has no diagnostics, and says so).")}
+{fig("52-multi-run-pendulum-e001", "Multi-run: every E001 run on the +2° step, real and five sims overlaid (its own dataset, the overlay its default).")}
+{fig("53-multi-run-ur5e", "Multi-run: every UR5e run on workspace-dev-029 overlaid, one colour per run.")}
+</div>
+<h3>Every robot dashboard view, and where it lives</h3>
+<table class="inv"><tr><th>View</th><th>Where</th><th>What / why not yet</th></tr>{table}</table>
+<h3>How (decided for you)</h3>
+<ul>
+  <li><b>One recording per run holds every page's data.</b> A catalog segment is one recording and the drop-down switches
+  blueprints over it. Each use-case dashboard is logged into it by its own logger, so it is called, not copied.</li>
+  <li><b>No page draws another's data:</b>
+    <ul>
+      <li>Trajectory comparison and Robot state both write <code>/positions/&lt;joint&gt;</code>, and each drew the other's lines
+      (measured). Each dashboard's data outside <code>/world</code> now goes under its own root, with its blueprint
+      prefixed to match.</li>
+      <li><code>/world</code> stays shared, because arms hang on named frames and moving them cut the arm loose (measured).</li>
+      <li>Each page's 3D view shows only the <code>/world</code> subtrees that page wrote, so the composed robot never shows the
+      comparison's skeleton.</li>
+    </ul></li>
+  <li><b>Robot state at 10 Hz in the catalog.</b> It logs its whole page every tick: 54 s and 31 MB for a 150 s run at 50 Hz.
+  The full-rate joints are in Composed robot, and the name says 10 Hz. A 150 s, 50 Hz run is 30 MB and 40 s of sync with
+  every page. <code>--use-cases none</code> keeps only the composed data.</li>
+  <li><b>Multi-run: combined recordings written by the sync</b>, the stock way that works here.
+    <ul>
+      <li>Why not a per-run blueprint: a blueprint draws one recording.</li>
+      <li>Why not opening several segments: they open as separate recordings, not an overlay.</li>
+      <li>Why not a dataset-level view: 0.44 has no dataset-level plot.</li>
+    </ul>
+  So runs of one robot on one target become one recording in a <code>&lt;robot&gt;_multi_run_&lt;target&gt;</code> dataset, with
+  the overlay registered as its default. A blueprint inside a recording is ignored by a catalog (measured: it opened in
+  Heuristic), and each group's sources differ.</li>
+  <li><b>Names</b> are what the drop-down shows, said the way you'd say them. Rerun 0.44's <code>register_blueprint</code> has
+  no description field, so the name carries the qualifier: "(10 Hz)", "(command vs measured)", "(multi-run)".</li>
+</ul>
+<h3>Proved (round 4)</h3>
+<ul>
+  <li><b>The real drop-down</b> (<code>docs/dashboard/hero_dropdown.cjs</code>): it opened in headless Chrome once the pointer
+  moved onto the button in steps and rested. It listed all five, and each was picked from it on the same run (stills above).</li>
+  <li><b>Tests:</b> <code>tests/test_rerun_catalog.py</code> (7 tests):
+    <ul>
+      <li>every page's data in the run, under its own root, with none at the top level;</li>
+      <li>the trajectory comparison only on UR5e datasets;</li>
+      <li>the multi-run dataset and its overlay;</li>
+      <li>each page's 3D world (Composed robot never holds the comparison's skeleton);</li>
+      <li>the real 0.44 server registering all five names with Composed robot the default.</li>
+    </ul>
+  Full suite: 89 passed, 10 skipped.</li>
+</ul>
+<h3>Needs you</h3>
+<ul><li><b>The Lichtblick download</b> (Foxglove's MPL fork, for the Foxglove backdoor), parked behind this round:
+<code>lichtblick-web.tar.gz</code>, 40.8 MB, v1.31.0 (2026-11-16), from github.com/lichtblick-suite/lichtblick releases.
+I fetch it only with your yes (a peer session's yes doesn't count for a download).</li></ul>
+</section>
+"""
 
 
 def catalog_section() -> str:
@@ -288,7 +381,8 @@ def main() -> None:
 <header>
   <p class="eyebrow">robot_dashboards · 2026-11-30 · Claude Code (Opus 5.5)</p>
   <h1>Robot Dashboard: one door to every run</h1>
-  <p class="small">Newest first: round 3 (Rerun's catalog as the dashboard), then round 2 (layouts, Foxglove and Rerun
+  <p class="small">Newest first: round 4 (every dashboard in Rerun's layout drop-down), round 3 (Rerun's catalog as the
+  dashboard), then round 2 (layouts, Foxglove and Rerun
   backdoors, sources), then round 1 (the app).</p>
   <p class="verdict"><b>Built and landed.</b> <code>robot-dashboard serve</code> opens D1's side-rail shell with D4's Home,
   D2's Runs table, D3's Ctrl+K and D5's "Open in Rerun" on every run. <b>The default per-run view is the composed robot viewer</b>
@@ -296,6 +390,8 @@ def main() -> None:
   Verified in the real app on 11 seeded runs. A run that is still recording, or crashed, is drawn up to its last flushed
   second, and the page says so (data_recorder e2e51ac flushes every second).</p>
 </header>
+
+{dropdown_section()}
 
 {catalog_section()}
 

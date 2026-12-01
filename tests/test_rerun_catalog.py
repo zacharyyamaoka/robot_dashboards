@@ -27,7 +27,7 @@ T = np.linspace(0.0, 1.0, 21)
 
 def _seed(root: Path, name: str, deployment: str, joints=UR5E, events=("segment", "fault")):
     with record(name, kind="dev", deployment=deployment, robot="arm", backend="real", root=root,
-                tags={"suite": "s1"}) as run:  # fmt: skip
+                tags={"suite": "s1", "target": f"{deployment}-plan"}) as run:  # fmt: skip
         if joints == UR5E:
             run.attach(UR5E_URDF)
         q = np.stack([0.3 * np.sin(2 * np.pi * T + j) for j in range(len(joints))], axis=1)
@@ -50,10 +50,13 @@ def corpus(tmp_path_factory):
 def test_sync_writes_one_rrd_per_run_in_one_dataset_per_robot(corpus, tmp_path):
     root, ids = corpus
     plan = rerun_catalog.sync([root], tmp_path / "cat")
-    assert set(plan.datasets) == {"cell_ur5e", "pendulum_can11"}
+    assert set(plan.datasets) == {"cell_ur5e", "pendulum_can11", "cell_ur5e_multi_run_cell_ur5e_plan"}  # 1 pendulum run
     assert sorted(plan.written) == sorted(ids.values()) and not plan.skipped
     assert (tmp_path / "cat" / "cell_ur5e" / f"{ids['a']}.rrd").is_file()
-    assert [lay["name"] for lay in plan.layouts["cell_ur5e"]] == ["composed_robot", "joint_tracking", "events_timeline"]
+    assert [lay["key"] for lay in plan.layouts["cell_ur5e"]] == [
+        "composed_robot", "joint_tracking", "events_timeline", "trajectory_comparison", "robot_state"]
+    assert [lay["name"] for lay in plan.layouts["cell_ur5e"]][0] == "Composed robot"
+    assert "trajectory_comparison" not in [lay["key"] for lay in plan.layouts["pendulum_can11"]]  # it draws a UR5e
     assert plan.layouts["cell_ur5e"][0]["default"]
     again = rerun_catalog.sync([root], tmp_path / "cat")
     assert sorted(again.kept) == sorted(ids.values()) and not again.written  # unchanged runs are not converted again
@@ -69,6 +72,10 @@ def test_a_catalog_rrd_is_the_run_its_properties_and_its_events(corpus, tmp_path
     assert {"/events/segment", "/events/fault"} <= found.data_paths
     assert any(p.startswith("/world/run/") for p in found.data_paths)  # the URDF arm
     assert not found.default_blueprint  # WHY: an embedded blueprint overrides the dataset's registered default
+    # each use-case dashboard logged into the run under its own root: they write overlapping paths (/positions, /world)
+    assert any(p.startswith("/trajectory_comparison/positions/") for p in found.data_paths)
+    assert "/robot_state/robot_state/now" in found.data_paths
+    assert not any(p.startswith(("/positions", "/effort")) for p in found.data_paths)
     from robot_dashboards.dashboard import catalog
 
     entry = catalog.selection_of([ids["a"]], [root])[0]
@@ -82,7 +89,7 @@ def test_layouts_point_at_entities_the_rrd_holds(corpus, tmp_path):
     root, ids = corpus
     plan = rerun_catalog.sync([root], tmp_path / "cat")
     found = read(tmp_path / "cat" / "cell_ur5e" / f"{ids['a']}.rrd")
-    jt = next(lay for lay in plan.layouts["cell_ur5e"] if lay["name"] == "joint_tracking")
+    jt = next(lay for lay in plan.layouts["cell_ur5e"] if lay["key"] == "joint_tracking")
     blueprint = read(Path(jt["path"]))
     assert any(p.startswith("/view/") for p in blueprint.blueprint_paths)  # a real blueprint file, views inside
     # every robot_viewer entity the layout names is in the run (checked from the layout spec side)
@@ -119,9 +126,12 @@ def test_the_real_catalog_server_registers_every_layout_by_name(corpus, tmp_path
     served = rerun_catalog.serve(plan)
     try:
         assert served.url.startswith("rerun+http://127.0.0.1:")
-        assert set(served.registered) == {"cell_ur5e", "pendulum_can11"}
-        assert served.registered["cell_ur5e"]["layouts"] == ["composed_robot", "joint_tracking", "events_timeline"]
-        assert "composed_robot" in served.registered["cell_ur5e"]["default"]
+        assert set(served.registered) == {"cell_ur5e", "pendulum_can11", "cell_ur5e_multi_run_cell_ur5e_plan"}
+        assert served.registered["cell_ur5e"]["layouts"] == [
+            "Composed robot", "Joint tracking", "Events", "Trajectory comparison (command vs measured)",
+            "Robot state (10 Hz)"]
+        assert "Composed robot" in served.registered["cell_ur5e"]["default"]
+        assert served.registered["cell_ur5e_multi_run_cell_ur5e_plan"]["layouts"] == ["Every run overlaid (multi-run)"]
         probe = subprocess.run([str(rerun_catalog.ENV / "bin" / "python"), "-c", (
             "from rerun.catalog import CatalogClient; import json, sys\n"
             f"d = CatalogClient({served.url!r}).get_dataset('cell_ur5e')\n"
@@ -133,3 +143,26 @@ def test_the_real_catalog_server_registers_every_layout_by_name(corpus, tmp_path
         assert {"property:run:n_fault", "property:run:kind", "property:run:tag_suite"} <= set(seen["cols"])
     finally:
         served.stop()
+
+
+def test_runs_on_one_target_become_one_combined_multi_run_recording(corpus, tmp_path):
+    root, ids = corpus
+    plan = rerun_catalog.sync([root], tmp_path / "cat")
+    files = list((tmp_path / "cat" / "cell_ur5e_multi_run_cell_ur5e_plan").glob("*.rrd"))
+    assert [f.name for f in files] == ["cell-ur5e-plan.rrd"]
+    found = read(files[0])
+    assert files[0].with_suffix(".rbl").is_file()  # its overlay, registered as the dataset's default
+    sources = {p.split("/")[-1] for p in found.data_paths if p.startswith("/robot/shoulder_pan_joint/position/")}
+    assert len(sources - {"command"}) == 2  # one source per run, overlaid
+    assert [lay["name"] for lay in plan.layouts["cell_ur5e_multi_run_cell_ur5e_plan"]] == ["Every run overlaid (multi-run)"]
+
+
+def test_each_page_3d_view_shows_only_the_world_it_wrote(corpus, tmp_path):
+    """trajectory_comparison draws a magnified skeleton under /world/run; the composed page's 3D must not show it."""
+    root, ids = corpus
+    plan = rerun_catalog.sync([root], tmp_path / "cat")
+    worlds = rerun_catalog._worlds_of([tmp_path / "cat" / "cell_ur5e" / f"{ids['a']}.rrd"])
+    assert worlds["composed_robot"] >= {"/world/run/robot"}
+    assert "/world/run/magnifier" in worlds["trajectory_comparison"]
+    assert "/world/run/magnifier" not in worlds["composed_robot"]
+    assert worlds["robot_state"] == {"/world/arm/robot"}  # its own arm, apart from the composed one
