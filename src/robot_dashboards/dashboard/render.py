@@ -42,6 +42,10 @@ def rerun_page(layout: layouts.Layout, entries: Sequence[Any], cache: Path) -> t
         from robot_dashboards.layouts import usecases
 
         notes = usecases.save(tmp, layout, entries)
+    elif layout.draw.startswith("sppm:"):
+        from robot_dashboards.layouts import sppm
+
+        notes = sppm.save(tmp, entries, layout.draw.split(":", 1)[1])
     else:
         raise ValueError(f"{layout.label} has no Rerun rendering ({layout.draw})")
     tmp.replace(out)

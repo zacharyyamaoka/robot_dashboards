@@ -228,7 +228,27 @@ def custom_layouts(directory: Path | None = None) -> list[Layout]:
 def available(directory: Path | None = None) -> list[Layout]:
     from robot_dashboards.layouts.usecases import USE_CASE_LAYOUTS
 
-    return [*STANDARD_LAYOUTS, *USE_CASE_LAYOUTS, *custom_layouts(directory)]
+    return [*STANDARD_LAYOUTS, *USE_CASE_LAYOUTS, *sppm_layouts(), *custom_layouts(directory)]
+
+
+def sppm_layouts() -> list[Layout]:
+    """The SPPM viewer (layouts.sppm): one layout per back end of the SPPM run contract, drawn by its own Rerun page.
+
+    WHY layouts and not an app (Zach, 2026-11-30/12-01): his own viewers "haven't been that helpful"; the SPPM viewer is
+    stock Rerun with a layout per back end (Kinematics / Physics / Reality), switched like every other layout here."""
+    from robot_dashboards.layouts import sppm
+
+    summaries = {
+        "sppm_kinematics": "SPPM on the kinematic back end: the arm in 3D, stage + pick + collision lanes, events, "
+                           "declines, Recent failures (click one: the cursor lands on its clip).",
+        "sppm_physics": "SPPM on MuJoCo: planned vs executed vs measured per joint [deg], tracking error, contacts, "
+                        "videos, traj_compare's Target vs run, Recent failures.",
+        "sppm_reality": "SPPM on the real arm (R3): cameras, the twin overlay, effort / i_q and temperature, the picks, "
+                        "Recent failures.",
+    }  # fmt: skip
+    return [Layout(key, sppm.LABELS[key], USE_CASE, summaries[key], spec=sppm.spec(key), draw=f"sppm:{key}",
+                   takes_max=1, needs=sppm.needs(backend))
+            for backend, key in sppm.KEYS.items()]  # fmt: skip
 
 
 def get(key: str, directory: Path | None = None) -> Layout:

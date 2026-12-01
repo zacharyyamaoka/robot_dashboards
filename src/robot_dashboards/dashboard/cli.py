@@ -6,6 +6,7 @@
     robot-dashboard open-rerun <run id | run folder> [--layout joint_tracking]     # the backdoors, from the shell
     robot-dashboard open-foxglove <run id | run folder> [--layout joint_tracking]
     robot-dashboard catalog [--root DIR] [--web]       # Rerun 0.44's catalog over every run: the run table + our layouts
+    robot-dashboard sppm <run folder | runs root> ... [--failures-only] [--dry-run]   # the SPPM viewer (layouts.sppm)
 """
 
 from __future__ import annotations
@@ -47,6 +48,12 @@ def main(argv: list[str] | None = None) -> int:
     tc.add_argument("--deployment", default=None, help="only this deployment (default: one site per deployment)")
     tc.add_argument("--out", type=Path, required=True, help="where the sites go")
     tc.add_argument("--no-workbench", action="store_true", help="the dataset report only")
+    sp = sub.add_parser("sppm", help="the SPPM viewer: each run in its back end's layout + Recent failures, in Rerun")
+    sp.add_argument("paths", type=Path, nargs="+", help="SPPM run folders, or roots that hold them")
+    sp.add_argument("--out", type=Path, default=None, help="where the .rrd files go (default: the dashboard cache)")
+    sp.add_argument("--failures-only", action="store_true", help="only the Recent failures preset across the runs")
+    sp.add_argument("--limit", type=int, default=50, help="failure clips at most (newest)")
+    sp.add_argument("--dry-run", action="store_true", help="write the files, print the viewer command, open nothing")
     lb = sub.add_parser("lichtblick", help="Lichtblick (open-source Foxglove, no sign-in) for the Foxglove backdoor")
     lb.add_argument("action", choices=("fetch", "status"), help="fetch: download the pinned release once; status: where")
     lb.add_argument("--archive", type=Path, default=None, help="use this lichtblick-web.tar.gz instead of downloading")
@@ -59,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
 
     from data_recorder import runs as recorder
 
+    if args.command == "sppm":
+        return _sppm(args)
     if args.command in ("open-rerun", "open-foxglove"):
         return _open(args)
     if args.command == "traj-compare":
@@ -110,6 +119,41 @@ def main(argv: list[str] | None = None) -> int:
         pass
     finally:
         app.stop()
+    return 0
+
+
+def _sppm(args: argparse.Namespace) -> int:
+    """Every SPPM run under `paths` in its back end's layout, plus the Recent failures preset, opened in one Rerun."""
+    import json
+    import subprocess
+
+    from robot_dashboards.dashboard import catalog
+    from robot_dashboards.dashboard.server import CACHE
+    from robot_dashboards.layouts import sppm
+    from robot_dashboards.robot_viewer.serve import _rerun
+
+    entries = [e for e in catalog.entries([p.expanduser() for p in args.paths])
+               if e.manifest.get("backend") in sppm.BACKENDS and (e.path / "events.jsonl").is_file()]  # fmt: skip
+    if not entries:
+        print(f"no SPPM run folders under {[str(p) for p in args.paths]}", file=sys.stderr)
+        return 1
+    out = (args.out or CACHE / "sppm").expanduser()
+    files, notes = [], {}
+    if not args.failures_only:
+        for entry in entries:
+            rrd = out / f"{entry.run_id}.{sppm.key_for(entry.manifest['backend'])}.rrd"
+            notes[entry.run_id] = sppm.save(rrd, [entry])
+            files.append(rrd)
+    failures = out / f"recent-failures-{catalog.cache_key(entries)}.rrd"
+    clips = sppm.save_failures(failures, runs=[e.path for e in entries], limit=args.limit)
+    files.insert(0, failures)
+    argv = [_rerun(), "--new", *map(str, files)]
+    print(json.dumps({"runs": len(entries), "failure_clips": len(clips), "files": [str(f) for f in files],
+                      "notes": {k: v for k, v in notes.items() if v}}, indent=1))  # fmt: skip
+    if args.dry_run:
+        print(" ".join(argv))
+        return 0
+    subprocess.Popen(argv, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return 0
 
 

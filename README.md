@@ -94,6 +94,20 @@ and to a Foxglove layout JSON (Open in Foxglove: the run's MCAP chunks + the lay
 folders, roots, bare .mcap files and live Rerun / Foxglove connections. Seed test runs with `examples/dashboard/seed_runs.py --root <tmp>` (a demo root: `~/.cache/robot-dashboard/demo`). Report:
 `reports/robot-dashboard-2026-11-30.html`.
 
+## The SPPM viewer: a layout per back end
+
+Runs written per the SPPM run contract `sppm-run/1` (`/home/bam/sppm_agent/specs/sppm-run-contract.md`) draw in three
+registered layouts, `sppm_kinematics`, `sppm_physics` and `sppm_reality` (`layouts/sppm.py`), each with a Recent
+failures tab: one clickable line per failed pick, decline error and rejected collision that moves the cursor to its
+±2 s clip. `sppm.save_failures` is that loop across many runs (`runs.query("pick", where={"outcome": "fail"}, pad_s=2)`).
+
+```bash
+cd ~/bam_ws/src/core/robot_dashboards && env -u VIRTUAL_ENV uv run robot-dashboard sppm <run folder or runs root>
+```
+
+`examples/sppm_runs_from_pick_worlds.py` rewrites an old bam_pick_worlds run as contract run folders (test data until
+the SPPM producer's runs land); `docs/shoot_sppm_layouts.py` shoots every layout in the real web viewer.
+
 ## Bring your own data
 
 - **Convert to robot_msgs** and pass the messages; the `robot_msgs` adapter is the identity.
