@@ -84,3 +84,27 @@ def test_per_cell_and_per_object_keep_the_best_of_each():
     assert sorted(grasping.per_object(order, items).tolist()) == [1, 2]
     assert grasping.per_cell(np.array([], dtype=int), centres).size == 0
 
+
+
+def test_score_ramp_is_inferno_and_rises_in_brightness():
+    """Zach, 2026-12-01: the heatmap goes cool to hot (inferno), not jet. Oracle: matplotlib's own inferno table."""
+    import numpy as np
+    from matplotlib import colormaps
+
+    from robot_dashboards.dashboards.grasping import inferno
+
+    x = np.linspace(0.0, 1.0, 101)
+    ours = inferno(x).astype(float)
+    theirs = colormaps["inferno"](x)[:, :3] * 255.0
+    assert np.abs(ours - theirs).max() < 5.0  # 33 stops interpolated: within 2 % of full scale (measured 3.7 / 255)
+    luminance = ours @ np.array([0.2126, 0.7152, 0.0722])
+    assert np.all(np.diff(luminance) > -1.0)  # brightness never falls as the score rises (jet's does)
+
+
+def test_blueprint_has_overview_3d_and_over_time_tabs():
+    """Zach, 2026-12-01: two more tabs, the next one 3D with the 3D view bigger."""
+    from robot_dashboards.dashboards.grasping import blueprint
+
+    root = blueprint().root_container
+    names = [str(child.name) for child in root.contents]
+    assert names == ["overview", "3D", "over time"], names

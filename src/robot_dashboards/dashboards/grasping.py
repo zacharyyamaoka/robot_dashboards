@@ -27,7 +27,10 @@ The grasp board (the Viser Grasp Viewer's board, Zach 2026-12-01), each tile ove
 (1) colour + item masks, (2) the score heatmap, (3) the best grasp per 20 mm xy cell, (4) the top-1 grasp per
 object. Every candidate is also logged (``image/camera/grasps/all``, ``world/grasps/all``), hidden by default: tick it
 on in the blueprint panel. Right: the cloud in base_link with each grasp as a parallel-jaw gripper and the camera
-frustum, and the depth. Colour = score everywhere on one ramp: turbo, blue low, red high.
+frustum, and the depth. Colour = score everywhere on one ramp: inferno, dark purple low, yellow high.
+
+Three tabs (Zach, 2026-12-01: "add 2 more tabs each one focused on a different aspect"): **overview** (the board, 3D,
+the time series), **3D** (the scene large, the board's pick tiles beside it) and **over time** (the plots large).
 
 The sample: 10 looks at 2 Hz of a top-down camera over a belt carrying a bottle, a small box, a can and a coffee cup
 too wide for the claw (it gets no valid grasp), with dense top-down candidates scored by a small fit / antipodal /
@@ -84,17 +87,37 @@ GRASP_SETS = ("all", "per_cell", "top1_per_object", "reference", "chosen")
 # ── score colour ─────────────────────────────────────────────────────────────
 
 
-def turbo(values: Any) -> np.ndarray:
-    """(..., 3) uint8 on Google's Turbo for values in [0, 1] (its published polynomial fit).
+#: matplotlib's inferno at 33 even stops (sampled from matplotlib 3.11, linearly interpolated between them).
+_INFERNO = np.array([
+    (0, 0, 4), (4, 3, 18), (11, 7, 36), (21, 11, 55), (33, 12, 74), (47, 10, 91),
+    (61, 9, 101), (74, 12, 107), (87, 16, 110), (100, 21, 110), (113, 25, 110), (125, 30, 109),
+    (138, 34, 106), (151, 39, 102), (163, 44, 97), (176, 49, 91), (188, 55, 84), (199, 62, 76),
+    (210, 70, 68), (219, 80, 59), (228, 90, 49), (235, 102, 40), (241, 115, 29), (246, 128, 19),
+    (249, 142, 9), (251, 157, 7), (252, 172, 17), (251, 188, 33), (249, 203, 53), (245, 219, 76),
+    (242, 234, 105), (243, 246, 138), (252, 255, 164),
+], dtype=float)  # fmt: skip
 
-    WHY turbo, not robot_msg_viz's viridis score ramp: the Viser Grasp Viewer colours grasps and its heatmap on turbo
-    (GraspNet-1Billion's blue-low / red-high), and this dashboard is its streaming twin, so a score reads the same in
-    both."""
-    x = np.clip(np.asarray(values, dtype=float), 0.0, 1.0)
-    r = 0.13572138 + x * (4.61539260 + x * (-42.66032258 + x * (132.13108234 + x * (-152.94239396 + x * 59.28637943))))
-    g = 0.09140261 + x * (2.19418839 + x * (4.84296658 + x * (-14.18503333 + x * (4.27729857 + x * 2.82956604))))
-    b = 0.10667330 + x * (12.64194608 + x * (-60.58204836 + x * (110.36276771 + x * (-89.90310912 + x * 27.34824973))))
-    return (np.clip(np.stack((r, g, b), axis=-1), 0.0, 1.0) * 255).astype(np.uint8)
+
+def inferno(values: Any) -> np.ndarray:
+    """(..., 3) uint8 on matplotlib's inferno for values in [0, 1].
+
+    WHY inferno, not turbo (Zach, 2026-12-01: "update the rerun heat map to be more like inferno ... right now it's
+    like jet, which doesn't make sense as it doesn't just go from cool to hot"): a perceptually uniform ramp whose
+    brightness rises with the score, so higher always reads hotter. A table, not matplotlib: the dashboard keeps no
+    plotting dependency at runtime (matplotlib is the test's oracle only)."""
+    x = np.clip(np.asarray(values, dtype=float), 0.0, 1.0) * (len(_INFERNO) - 1)
+    low = np.minimum(np.floor(x).astype(int), len(_INFERNO) - 2)
+    t = (x - low)[..., None]
+    return np.round(_INFERNO[low] * (1.0 - t) + _INFERNO[low + 1] * t).astype(np.uint8)
+
+
+#: Grasps start this far up the ramp: inferno's first tenth is near-black and a low-score jaw line vanished on the
+#: dark belt. The heatmap uses the full ramp.
+GRASP_RAMP_FLOOR = 0.15
+
+
+def grasp_colours(scores: Any) -> np.ndarray:
+    return inferno(GRASP_RAMP_FLOOR + (1.0 - GRASP_RAMP_FLOOR) * np.clip(np.asarray(scores, dtype=float), 0.0, 1.0))
 
 
 def item_colour(item_id: int) -> tuple[int, int, int]:
@@ -241,11 +264,11 @@ def _near_far(depth: Image) -> tuple[float, float] | None:
 
 
 def _heat_rgba(heatmap: Image) -> np.ndarray:
-    """The score heatmap on turbo, transparent where nothing was scored (the colour image shows through)."""
+    """The score heatmap on inferno, transparent where nothing was scored (the colour image shows through)."""
     heat = np.asarray(heatmap.data, dtype=float).reshape(heatmap.height, heatmap.width)
     shown = np.isfinite(heat)
     rgba = np.zeros((*heat.shape, 4), dtype=np.uint8)
-    rgba[..., :3] = turbo(np.nan_to_num(heat))
+    rgba[..., :3] = inferno(np.nan_to_num(heat))
     rgba[..., 3] = np.where(shown, 215, 0)
     return rgba
 
@@ -258,13 +281,16 @@ def _log_items(draw: Any, masks: Image | None, items: Detection2DArray | None, m
             ids.append(int(detection.id))
         except ValueError:
             ids.append(0)
-    infos = [rr.AnnotationInfo(id=0, label="no item", color=(0, 0, 0, 0))]
-    infos += [rr.AnnotationInfo(id=i, label=f"#{d.id} {d.class_id or 'item'}", color=item_colour(i))
-              for i, d in zip(ids, detections, strict=True) if i > 0]  # fmt: skip
-    draw.log(f"image/{CAMERA}/masks", rr.AnnotationContext(infos))
     if masks is not None:
-        labels = np.asarray(masks.data).reshape(masks.height, masks.width)
-        draw.log(f"image/{CAMERA}/masks", rr.SegmentationImage(labels.astype(np.uint16), opacity=0.45, draw_order=1.0))
+        # WHY an RGBA image, not a SegmentationImage (Zach's screenshot, 2026-12-01): the native viewer painted the
+        # "no item" class pink over the whole tile while the web viewer drew no mask at all; a picture we colour
+        # ourselves (no item = alpha 0) looks the same in both
+        labels = np.asarray(masks.data).reshape(masks.height, masks.width).astype(np.int64)
+        rgba = np.zeros((*labels.shape, 4), dtype=np.uint8)
+        for i in np.unique(labels):
+            if i > 0:
+                rgba[labels == i] = (*item_colour(int(i)), 115)
+        draw.log(f"image/{CAMERA}/masks", rr.Image(rgba, color_model="RGBA", draw_order=1.0))
     corners = [[d.bbox.to_xyxy()[0], d.bbox.to_xyxy()[1]] for d in detections]
     texts = [f"#{d.id} {d.class_id or 'item'} {d.score:.2f}" for d in detections]
     draw.log(f"image/{CAMERA}/items", rr.Points2D(corners, labels=texts, colors=[item_colour(i) for i in ids],
@@ -344,13 +370,13 @@ def _draw_set(draw: Any, memo: dict, name: str, a: dict[str, np.ndarray], index:
               colour: tuple[int, int, int] | None, width_2d: float, radius_3d: float) -> None:  # fmt: skip
     """One grasp set in 2D (jaw lines on the image) and 3D (grippers in the cloud); low scores drawn first."""
     index = index[np.argsort(a["score"][index], kind="stable")] if len(index) else index
-    colours = np.repeat(turbo(a["score"][index]), 3, axis=0) if colour is None else [colour]
+    colours = np.repeat(grasp_colours(a["score"][index]), 3, axis=0) if colour is None else [colour]
     lines = _jaw_lines(memo, a, index)
     if lines is not None:
         draw.log(f"image/{CAMERA}/grasps/{name}", rr.LineStrips2D(lines, colors=colours,
                                                                   radii=rr.Radius.ui_points(width_2d),
                                                                   draw_order=10.0 + GRASP_SETS.index(name)))  # fmt: skip
-    colours_3d = np.repeat(turbo(a["score"][index]), 2, axis=0) if colour is None else [colour]
+    colours_3d = np.repeat(grasp_colours(a["score"][index]), 2, axis=0) if colour is None else [colour]
     draw.log(f"world/grasps/{name}", rr.LineStrips3D(_grippers(a, index), colors=colours_3d, radii=radius_3d))
 
 
@@ -452,7 +478,7 @@ def _tile(name: str, *extra: str, hide: tuple[str, ...] = (), dim: bool = False)
 def blueprint() -> rrb.Blueprint:
     board = rrb.Grid(
         _tile("colour + item masks · gold = the pick", "masks", "items"),
-        _tile("score heatmap · best over yaws · blue low → red high", "heatmap", dim=True),
+        _tile("score heatmap · best over yaws · dark low → yellow high", "heatmap", dim=True),
         _tile(f"best grasp per {CELL_M * 1000:.0f} mm cell · white = reference", "grasps/per_cell", "grasps/all",
               "grasps/reference", hide=("all",), dim=True),
         _tile("top-1 grasp per object", "grasps/top1_per_object", "grasps/reference", "items", dim=True),
@@ -486,8 +512,33 @@ def blueprint() -> rrb.Blueprint:
         plot("latency", "model latency (ms)", rrb.PlotLegend("LeftTop")),
         column_shares=[1, 1, 1.4, 1.4, 1.2],
     )  # fmt: skip
+    overview = rrb.Vertical(rrb.Horizontal(board, right, column_shares=[3, 2]), series, row_shares=[3, 1], name="overview")
+    # WHY a 3D tab and an over-time tab (Zach, 2026-12-01: "2 more tabs each focused on a different aspect ... the next
+    # tab should be more focused on 3D, it should have the 3D viewer bigger"); views can't be shared across tabs, so each
+    # tab builds its own
+    big_scene = rrb.Spatial3DView(
+        origin="/world", name="3D · grippers coloured by score (inferno), gold = the pick, white = reference",
+        contents=["/world/**", *[f"- /world/{CAMERA}/{extra}/**" for extra in _IMAGE_PLANE_EXTRAS]],
+        overrides={"/world/grasps/all": rrb.EntityBehavior(visible=False)},
+    )  # fmt: skip
+    three_d = rrb.Horizontal(
+        big_scene,
+        rrb.Vertical(_tile("top-1 grasp per object", "grasps/top1_per_object", "grasps/reference", "items", dim=True),
+                     _tile("colour + item masks · gold = the pick", "masks", "items"),
+                     rrb.TextDocumentView(origin=f"/{KEY}/frame", name="this frame")),
+        column_shares=[3, 1], name="3D",
+    )  # fmt: skip
+    over_time = rrb.Grid(
+        plot("score", "best and chosen score", rrb.PlotLegend("LeftBottom"), axis_y=rrb.ScalarAxis(range=(0.0, 1.0))),
+        plot("target", "did the pick target change? (orange = yes)", rrb.PlotLegend("RightTop")),
+        _tile("top-1 grasp per object (at the playhead)", "grasps/top1_per_object", "grasps/reference", "items", dim=True),
+        plot("items", "items", rrb.PlotLegend(visible=False)),
+        plot("grasps", "valid grasps", rrb.PlotLegend(visible=False)),
+        plot("latency", "model latency (ms)", rrb.PlotLegend("LeftTop")),
+        grid_columns=3, name="over time",
+    )  # fmt: skip
     return rrb.Blueprint(
-        rrb.Vertical(rrb.Horizontal(board, right, column_shares=[3, 2]), series, row_shares=[3, 1]),
+        rrb.Tabs(overview, three_d, over_time, active_tab=0),
         rrb.BlueprintPanel(state="collapsed"),
         rrb.SelectionPanel(state="collapsed"),
         rrb.TimePanel(state="collapsed"),  # the play bar only: scrub with it, the plots carry the history
