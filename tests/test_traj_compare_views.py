@@ -97,19 +97,23 @@ def test_views_that_draw_nothing_written_are_pruned():
     """sim2real_arm's fixed blueprint has a tab per SAMPLE run (pick_0.5x …); over real runs they would be empty."""
     import robot_dashboards as dash
 
-    page = rerun_catalog.prefix_blueprint(dash.get("sim2real_arm").renderer("rerun").blueprint(), "sim2real_arm")
     written = {"/sim2real_arm/sim2real_arm/answer", "/sim2real_arm/notes/sim2real_arm", "/world/real_arm/robot"}
-    rerun_catalog.prune_blueprint(page, written)
-    names = [getattr(c, "name", None) for c in page.root_container.contents]
+    with rerun_catalog.restored(dash.get("sim2real_arm").renderer("rerun").blueprint()) as page:
+        rerun_catalog.prefix_blueprint(page, "sim2real_arm")
+        rerun_catalog.prune_blueprint(page, written)
+        names = [getattr(c, "name", None) for c in page.root_container.contents]
     assert not any(str(n).startswith("pick_") for n in names) and names  # the sample's run tabs are gone, the rest stays
     assert "Across runs · every stream" in names
 
 
-def test_prefixing_never_edits_a_dashboards_cached_blueprint():
+def test_a_cached_blueprint_is_put_back_after_editing_and_never_copied():
     import robot_dashboards as dash
 
     cached = dash.get("sim2real_arm").renderer("rerun").blueprint()
     before = [v.origin for v in rerun_catalog._views(cached.root_container)]
-    rerun_catalog.prefix_blueprint(cached, "sim2real_arm")
-    rerun_catalog.prefix_blueprint(dash.get("sim2real_arm").renderer("rerun").blueprint(), "sim2real_arm")
+    with rerun_catalog.restored(cached) as page:
+        rerun_catalog.prefix_blueprint(page, "sim2real_arm")
+        assert page is cached  # in place: a deepcopy loses the arrow non-null flags 0.44's validation requires
+        assert all(o.startswith("/sim2real_arm") or "3D" in str(v.class_identifier)
+                   for v, o in zip(rerun_catalog._views(page.root_container), [v.origin for v in rerun_catalog._views(page.root_container)]))
     assert [v.origin for v in rerun_catalog._views(dash.get("sim2real_arm").renderer("rerun").blueprint().root_container)] == before

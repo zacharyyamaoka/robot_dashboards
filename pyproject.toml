@@ -34,6 +34,9 @@ dependencies = [
     # WHY data-recorder: the Robot Dashboard (robot-dashboard serve) reads run/1 folders only, through its catalog() and
     # read_messages() (data_recorder docs/RUN_FOLDER.md, frozen), never its own parser of the files.
     "data-recorder>=0.1.0",
+    # WHY robot-model-viz: the catalog's "Robot tree (per level)" layout is robot_model_viz's per-level pages, called
+    # (node_of(run) + its levels blueprint), never copied; it does not import robot_dashboards, so no cycle.
+    "robot-model-viz>=0.1.0",
 ]
 
 [project.optional-dependencies]
@@ -62,6 +65,7 @@ robot-msg-viz = { path = "/home/bam/robot_msg_viz", editable = true }
 robot-msgs = { path = "/home/bam/robot_msgs", editable = true }
 traj-compare = { path = "/home/bam/traj_compare", editable = true }
 data-recorder = { path = "/home/bam/data_recorder", editable = true }
+robot-model-viz = { path = "/home/bam/robot_model_viz", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

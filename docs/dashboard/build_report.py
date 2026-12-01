@@ -59,6 +59,50 @@ def mosaic_html(doc: dict, tree: object = None) -> str:
             f'<div style="flex:{100 - pct}">{mosaic_html(doc, tree["second"])}</div></div>')
 
 
+def round6_section() -> str:
+    """Round 6 (2026-11-30): the per-level robot tree in the drop-down; sim-to-real's own per-run tab; a validation bug."""
+    checks = json.loads((MEDIA / "validation.json").read_text())
+    rows = "".join(f"<tr><td>{html.escape(c['label'])}</td><td>{html.escape(c['where'])}</td>"
+                   f"<td class='{'ready' if not c['warnings'] else 'needs'}'>"
+                   f"{'loads, no validation warning' if not c['warnings'] else html.escape(c['warnings'][0][:120])}</td></tr>"
+                   for c in checks)  # fmt: skip
+    return f"""
+<section class="update">
+<h2>Update (round 6): the robot tree per level, sim-to-real's own run tab, and every layout validated in 0.44</h2>
+<p class="verdict"><b>Built and landed.</b> Each run's drop-down now has <b>Robot tree (per level)</b>: robot_model_viz's
+pages from its <code>node_of(run)</code> (robot_model_viz 80f5886), with the run's attached URDF as the description.
+<b>Sim-to-real</b> now has a tab for the real run it compared, because the catalog keeps the layout the dashboard builds
+from its inputs. A bug of mine is fixed: since <code>4dcc416</code> my copy of a dashboard's cached layout lost Rerun's
+non-null flags, and 0.44 rejected those layouts silently, showing "Heuristic". Every registered layout is now picked
+from the real drop-down while the viewer's validation messages are read.</p>
+<div class="grid2">
+{fig("90-robot-tree", "Robot tree (per level): Contents, then one tab per level by breadcrumb (robot › arm › each servo).")}
+{fig("91-robot-tree-servo", "A servo level: its config from the URDF (limits, max velocity, max effort), its status and logs. UNKNOWN because node_of reads /joints/<name> topics and these runs record /servo/state (reported to robot_model_viz's session).")}
+{fig("92-sim2real-run-tab", "Sim-to-real arm: the tab for the real run it compared (envelope, every stream compared), built by the dashboard from its inputs.")}
+</div>
+<h3>Every registered layout, picked from the real drop-down (0.44 web viewer)</h3>
+<table class="inv"><tr><th>Layout</th><th>Dataset</th><th>Viewer</th></tr>{rows}</table>
+<h3>How (decided for you)</h3>
+<ul>
+  <li><b>The root cause of the empty sim-to-real tabs was in the catalog, not the dashboard.</b>
+  <code>Sim2RealView.log</code> already builds its layout from its inputs and sends it whenever the data isn't its sample.
+  The catalog's writer dropped every <code>send_blueprint</code> and registered the dashboard's fixed sample layout. It now
+  keeps what was sent, prefixes and trims it, and registers that.</li>
+  <li><b>No copies of a blueprint.</b> <code>copy.deepcopy</code> loses the arrow fields' non-null flag, and 0.44 rejects
+  the layout ("unexpected encodings": EyeControls3D, ScalarAxis; read from the viewer's console). A cached layout is now
+  edited in place inside <code>restored()</code> and put back afterwards. Layouts built fresh for their inputs are edited
+  directly.</li>
+  <li><b>Robot tree, catalog only:</b> the levels viewer's Contents links name <code>serve_levels</code>' page files.
+  In the catalog its own tab strip is the navigation, so Contents is a plain list.</li>
+</ul>
+<h3>Left</h3>
+<ul><li>The tree's servo pages have no position or velocity yet: <code>node_of</code> builds servos from
+<code>/joints/&lt;name&gt;</code> topics, and these runs log <code>/servo/state</code>. That fix belongs in robot_model_viz
+(reported). The catalog drops the empty plots meanwhile.</li></ul>
+</section>
+"""
+
+
 def round5_section() -> str:
     """Round 5 (2026-11-30, no input from Zach needed): multi-run coverage and sim-to-real in the catalog, traj_compare's
     dataset views from run folders, the Foxglove/Lichtblick step prepared to one command."""
@@ -465,7 +509,8 @@ def main() -> None:
 <header>
   <p class="eyebrow">robot_dashboards · 2026-11-30 · Claude Code (Opus 5.5)</p>
   <h1>Robot Dashboard: one door to every run</h1>
-  <p class="small">Newest first: round 5 (coverage, sim-to-real, traj_compare's views, the Foxglove step prepared),
+  <p class="small">Newest first: round 6 (robot tree, sim-to-real's run tab, layouts validated), round 5 (coverage,
+  sim-to-real, traj_compare's views, the Foxglove step prepared),
   round 4 (every dashboard in Rerun's layout drop-down), round 3 (Rerun's catalog as the
   dashboard), then round 2 (layouts, Foxglove and Rerun
   backdoors, sources), then round 1 (the app).</p>
@@ -475,6 +520,8 @@ def main() -> None:
   Verified in the real app on 11 seeded runs. A run that is still recording, or crashed, is drawn up to its last flushed
   second, and the page says so (data_recorder e2e51ac flushes every second).</p>
 </header>
+
+{round6_section()}
 
 {round5_section()}
 

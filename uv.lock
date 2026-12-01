@@ -1199,6 +1199,7 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "rerun-sdk" },
+    { name = "robot-model-viz" },
     { name = "robot-msg-viz" },
     { name = "robot-msgs" },
     { name = "traj-compare", extra = ["rerun"] },
@@ -1219,6 +1220,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8" },
     { name = "rerun-sdk", specifier = "==0.40.0" },
+    { name = "robot-model-viz", editable = "/home/bam/robot_model_viz" },
     { name = "robot-msg-viz", editable = "/home/bam/robot_msg_viz" },
     { name = "robot-msgs", editable = "/home/bam/robot_msgs" },
     { name = "robot-msgs", extras = ["ros"], marker = "extra == 'ros'", editable = "/home/bam/robot_msgs" },
@@ -1226,6 +1228,30 @@ requires-dist = [
     { name = "traj-compare", extras = ["rerun"], editable = "/home/bam/traj_compare" },
 ]
 provides-extras = ["ros", "test"]
+
+[[package]]
+name = "robot-model-viz"
+version = "0.1.0"
+source = { editable = "/home/bam/robot_model_viz" }
+dependencies = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "rerun-sdk" },
+    { name = "robot-msg-viz" },
+    { name = "robot-msgs" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "data-recorder", marker = "extra == 'runs'", editable = "/home/bam/data_recorder" },
+    { name = "mcap", marker = "extra == 'foxglove'", specifier = "==1.6.0" },
+    { name = "numpy", specifier = ">=1.26" },
+    { name = "pytest", marker = "extra == 'test'", specifier = ">=8" },
+    { name = "rerun-sdk", specifier = "==0.40.0" },
+    { name = "robot-msg-viz", editable = "/home/bam/robot_msg_viz" },
+    { name = "robot-msgs", editable = "/home/bam/robot_msgs" },
+]
+provides-extras = ["test", "foxglove", "runs"]
 
 [[package]]
 name = "robot-msg-viz"

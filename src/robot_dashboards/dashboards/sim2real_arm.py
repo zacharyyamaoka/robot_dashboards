@@ -103,7 +103,10 @@ def _eye() -> rrb.EyeControls3D:
 
 
 def _arm_views(dataset: Dataset) -> list[Any]:
-    return [rrb.Spatial3DView(origin="/", name=f"{HEADLINE} · the real arm (its encoders) on the UR5e URDF",
+    # WHY the run drawn, not HEADLINE: _log_arm falls back to the first run when the dataset has no pick_1x (any data
+    # that is not the sample), and the title must name what is on screen
+    shown = next((r for r in dataset.runs if r.name == HEADLINE), dataset.runs[0]).name
+    return [rrb.Spatial3DView(origin="/", name=f"{shown} · the real arm (its encoders) on the UR5e URDF",
                               contents=[f"/world/{ARM}/**"], eye_controls=_eye())]  # fmt: skip
 
 

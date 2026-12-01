@@ -21,6 +21,7 @@ What it builds (the Rerun trial of 2026-11-30, reports/foxglove-rerun-as-dashboa
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -43,11 +44,12 @@ ENV = Path(os.environ.get("ROBOT_DASHBOARD_RERUN_ENV", Path.home() / ".local" / 
 REGISTER = Path(__file__).with_name("rerun_catalog_register.py")
 CATALOG_LAYOUTS = ("composed_robot", "joint_tracking", "events_timeline")
 # per-run use-case dashboards whose data is logged into each run's .rrd (their own logger), each a named blueprint
-USE_CASES = ("trajectory_comparison", "robot_state")
+USE_CASES = ("trajectory_comparison", "robot_state", "robot_tree")
 # WHY these names: they are what the 0.44 layout drop-down shows; Zach reads them there ("view as the composed robot,
 # then switch to any of the other robot dashboards views per run"), so they are said the way he says them
 TITLES = {"composed_robot": "Composed robot", "joint_tracking": "Joint tracking", "events_timeline": "Events",
-          "trajectory_comparison": "Trajectory comparison (command vs measured)", "robot_state": "Robot state (10 Hz)"}
+          "trajectory_comparison": "Trajectory comparison (command vs measured)", "robot_state": "Robot state (10 Hz)",
+          "robot_tree": "Robot tree (per level)"}
 # WHY 10 Hz for robot_state in the catalog: it logs its whole live page per tick (a 150 s, 50 Hz soak: 7500 ticks,
 # 54 s, 31 MB of .rrd, measured 2026-11-30), while the same run's full-rate joints are already in the composed page.
 # Its name says the rate, so the page never passes 10 Hz off as the recording rate.
@@ -128,7 +130,7 @@ def run_rrd(entry: Any, out: Path, use_cases: Sequence[str] = USE_CASES) -> Path
     worlds = {"composed_robot": composed.world}
     from robot_msg_viz import TIMELINE
 
-    worlds.update(_log_use_cases(rec, entry, use_cases))
+    worlds.update(_log_use_cases(rec, entry, use_cases, _world_file(out).parent))
     for event in events:
         rec.set_time(TIMELINE, duration=float(event.get("start", 0.0)) - epoch - t0)
         fields = event.get("fields") or {}
@@ -167,7 +169,22 @@ def _use_cases_for(entry: Any) -> list[str]:
     return [key for key in USE_CASES if layouts.get(key).ready(info) is None]
 
 
-def _log_use_cases(rec: Any, entry: Any, wanted: Sequence[str] = USE_CASES) -> dict[str, set[str]]:
+def _tree_of(entry: Any) -> Any:
+    """robot_model_viz's Node tree for a run (its node_of), the run's attached URDF as the description when run.json
+    names none; None when it cannot build one (said by the layout's absence)."""
+    from robot_dashboards.dashboard import catalog
+
+    try:
+        from robot_model_viz.runs import node_of
+
+        urdf = catalog.urdf_of(entry)
+        return node_of(entry, description=None if entry.manifest.get("description") or urdf is None else str(urdf))
+    except Exception:
+        return None
+
+
+def _log_use_cases(rec: Any, entry: Any, wanted: Sequence[str] = USE_CASES,
+                   rbl_dir: Path | None = None) -> dict[str, set[str]]:  # fmt: skip
     """Each per-run use-case dashboard this run can feed, logged into the run's own recording with the dashboard's own
     logger (robot_dashboards.viewers.rerun._write), so its registered blueprint draws this run.
 
@@ -179,6 +196,17 @@ def _log_use_cases(rec: Any, entry: Any, wanted: Sequence[str] = USE_CASES) -> d
     from robot_dashboards.viewers.rerun import _write
 
     done: dict[str, set[str]] = {}
+    if "robot_tree" in wanted and (node := _tree_of(entry)) is not None:
+        from robot_model_viz.rerun.navigation import levels, log_navigation
+        from robot_model_viz.rerun.registry import view
+
+        writer = _Writer(rec, "robot_tree")
+        found = levels(node)
+        # WHY no links: the levels viewer's Contents links name `serve_levels`' page files; in the catalog its tab strip
+        # is the navigation, so Contents is a plain table of contents
+        log_navigation(writer, found, lambda tab: "")
+        view(node.key).log(writer, found[0].origin, node)
+        done["robot_tree"], done["robot_tree#written"] = writer.world, writer.written
     for key in _use_cases_for(entry):
         if key not in wanted:
             continue
@@ -194,6 +222,14 @@ def _log_use_cases(rec: Any, entry: Any, wanted: Sequence[str] = USE_CASES) -> d
         _write(writer, dash.get(key).renderer("rerun"), ticks)
         done[key] = writer.world
         done[f"{key}#written"] = writer.written
+        if writer.sent is not None and rbl_dir is not None:
+            # the layout these inputs asked for, moved under its root and trimmed to what was written: ready to register
+            page = prefix_blueprint(writer.sent, key)
+            if writer.world:
+                narrow_3d(page, writer.world)
+            prune_blueprint(page, writer.written)
+            rbl_dir.mkdir(parents=True, exist_ok=True)
+            page.save(APP, str(rbl_dir / f"{entry.run_id}.{key}.rbl"))
     return done
 
 
@@ -260,6 +296,7 @@ class _Writer:
         self._root = None if root is None else "/" + root.strip("/")
         self.world: set[str] = set()
         self.written: set[str] = set()  # every entity path it wrote (after moving): `prune_blueprint` drops views of none
+        self.sent: Any = None  # the blueprint the page sent for these inputs, if it sent one
 
     def _path(self, path: Any) -> str:
         text = "/" + str(path).lstrip("/") if str(path) else "/"
@@ -271,8 +308,11 @@ class _Writer:
         self.written.add(moved)
         return moved
 
-    def send_blueprint(self, *args: Any, **kwargs: Any) -> None:
-        return None
+    def send_blueprint(self, blueprint: Any = None, *args: Any, **kwargs: Any) -> None:
+        # kept, not sent: a dashboard builds its layout from its inputs (sim2real_arm's per-run tabs, the comparison's
+        # ×N) and sends it; inside the recording it would fight the dataset's registered blueprints, so the catalog
+        # registers this one instead of the dashboard's fixed sample layout (found 2026-11-30: empty pick_* tabs)
+        self.sent = blueprint
 
     def log(self, entity_path: Any, *args: Any, **kwargs: Any) -> Any:
         return self._rec.log(self._path(entity_path), *args, **kwargs)
@@ -309,15 +349,33 @@ def _views(node: Any):
             yield from _views(child)
 
 
+@contextlib.contextmanager
+def restored(blueprint: Any):
+    """Edit a (possibly cached) blueprint in place inside the block; every origin, contents and active tab is put back
+    after. WHY not a deepcopy: a copy loses the arrow fields' non-null flag, and Rerun 0.44's blueprint validation then
+    rejects the whole layout ("unexpected encodings": EyeControls3D, ScalarAxis; measured 2026-11-30). WHY restore:
+    dashboards cache their blueprint (functools.cache); left edited, the next dataset got `/robot_state/robot_state`."""
+    nodes = [blueprint, *(_all_nodes(getattr(blueprint, "root_container", blueprint)))]
+    saved = [(node, attr, getattr(node, attr)) for node in nodes for attr in ("origin", "contents", "active_tab")
+             if hasattr(node, attr)]  # fmt: skip
+    saved = [(node, attr, list(value) if isinstance(value, list) else value) for node, attr, value in saved]
+    try:
+        yield blueprint
+    finally:
+        for node, attr, value in saved:
+            setattr(node, attr, value)
+
+
+def _all_nodes(node: Any):
+    yield node
+    for child in getattr(node, "contents", None) or []:
+        if not isinstance(child, str):
+            yield from _all_nodes(child)
+
+
 def prefix_blueprint(blueprint: Any, root: str) -> Any:
-    """A COPY of `blueprint` with every non-3D view's origin and absolute contents under `/<root>` (as `_Writer` moved
-    its data); 3D views keep theirs (/world is shared) for `narrow_3d`.
-
-    WHY a copy: dashboards cache their blueprint object (functools.cache); edited in place, the second dataset of one
-    sync got `/robot_state/robot_state/...` (found 2026-11-30 by a test that ran after another)."""
-    import copy
-
-    blueprint = copy.deepcopy(blueprint)
+    """`blueprint` (IN PLACE; wrap a cached one in `restored`) with every non-3D view's origin and absolute contents
+    under `/<root>` (as `_Writer` moved its data); 3D views keep theirs (/world is shared) for `narrow_3d`."""
     root = "/" + root.strip("/")
     for view in _views(getattr(blueprint, "root_container", blueprint)):
         if "3D" in str(view.class_identifier):
@@ -380,7 +438,7 @@ def narrow_3d(blueprint: Any, world: set[str]) -> Any:
 
 
 def blueprints(entries: Sequence[Any], out_dir: Path, use_cases: Sequence[str] = USE_CASES,
-               worlds: dict[str, set[str]] | None = None) -> list[dict[str, Any]]:  # fmt: skip
+               worlds: dict[str, set[str]] | None = None, sent_dir: Path | None = None) -> list[dict[str, Any]]:  # fmt: skip
     """Write the catalog layouts for one dataset's runs as .rbl files; returns [{name, path, default}]."""
     import rerun.blueprint as rrb
 
@@ -436,16 +494,33 @@ def blueprints(entries: Sequence[Any], out_dir: Path, use_cases: Sequence[str] =
         written.append({"key": key, "name": TITLES[key], "path": str(target.resolve()), "default": False})
     import robot_dashboards as dash
 
+    if "robot_tree" in use_cases and worlds.get("robot_tree#written") and (node := _tree_of(sample[0])) is not None:
+        from robot_model_viz.rerun.navigation import levels_blueprint
+
+        page = prefix_blueprint(levels_blueprint(node, 0), "robot_tree")
+        if worlds.get("robot_tree"):
+            narrow_3d(page, worlds["robot_tree"])
+        prune_blueprint(page, worlds["robot_tree#written"])
+        target = out_dir / "robot_tree.rbl"
+        page.save(APP, str(target))
+        written.append({"key": "robot_tree", "name": TITLES["robot_tree"], "path": str(target.resolve()), "default": False})
     for key in use_cases:
-        if layouts.get(key).ready(info):
+        if key == "robot_tree" or layouts.get(key).ready(info):
+            continue
+        sent = sent_dir / f"{sample[0].run_id}.{key}.rbl" if sent_dir is not None else None
+        if sent is not None and sent.is_file():  # the layout the dashboard built from this robot's own run
+            target = out_dir / f"{key}.rbl"
+            target.write_bytes(sent.read_bytes())
+            written.append({"key": key, "name": TITLES[key], "path": str(target.resolve()), "default": False})
             continue
         target = out_dir / f"{key}.rbl"
-        page = prefix_blueprint(dash.get(key).renderer("rerun").blueprint(), key)
-        if worlds.get(key):
-            narrow_3d(page, worlds[key])
-        if worlds.get(f"{key}#written"):
-            prune_blueprint(page, worlds[f"{key}#written"])
-        page.save(APP, str(target))
+        with restored(dash.get(key).renderer("rerun").blueprint()) as page:
+            prefix_blueprint(page, key)
+            if worlds.get(key):
+                narrow_3d(page, worlds[key])
+            if worlds.get(f"{key}#written"):
+                prune_blueprint(page, worlds[f"{key}#written"])
+            page.save(APP, str(target))
         written.append({"key": key, "name": TITLES[key], "path": str(target.resolve()), "default": False})
     return written
 
@@ -518,8 +593,11 @@ def multi_rrd(target: str, entries: Sequence[Any], out: Path) -> tuple[Path, lis
 
         writer = _Writer(rec, "sim2real_arm")
         _write(writer, dash.get("sim2real_arm").renderer("rerun"), sim2real_arm_ticks(list(pair)))
-        sim_page = prune_blueprint(prefix_blueprint(dash.get("sim2real_arm").renderer("rerun").blueprint(),
-                                                    "sim2real_arm"), writer.written)  # fmt: skip
+        # the layout sim2real_arm built for THIS pair (a tab for the real run), not its fixed sample's (pick_* tabs);
+        # built fresh for these inputs, so edited in place (a copy would fail 0.44's validation: see `restored`)
+        if writer.sent is None:
+            raise RuntimeError("sim2real_arm sent no layout for these inputs")
+        sim_page = prune_blueprint(prefix_blueprint(writer.sent, "sim2real_arm"), writer.written)
         pages.append(("sim2real_arm", f"Sim-to-real arm ({pair[0].manifest.get('backend')} vs "
                       f"{pair[1].manifest.get('backend')}, multi-run)", sim_page, writer.world))  # fmt: skip
     rec.flush()
@@ -635,7 +713,8 @@ def sync(roots: Sequence[Path] | None = None, out: Path | None = None, rebuild: 
         if drawable:
             plan.datasets[dataset] = folder
             worlds = _worlds_of([folder / f"{e.run_id}.rrd" for e in drawable])
-            plan.layouts[dataset] = blueprints(drawable, out / "_blueprints" / dataset, use_cases, worlds)
+            plan.layouts[dataset] = blueprints(drawable, out / "_blueprints" / dataset, use_cases, worlds,
+                                               _world_file(folder / "x.rrd").parent)  # fmt: skip
     for dataset, entries in sorted(by_dataset.items()):
         drawable = [e for e in entries if e.run_id in set(plan.written) | set(plan.kept)]
         for target, group in groups_of(drawable).items():
