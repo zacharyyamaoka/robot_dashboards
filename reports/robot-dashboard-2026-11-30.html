@@ -107,9 +107,13 @@ datasets (E001's six backends overlaid, then the UR5e plan's runs). The real ser
   Full suite: 89 passed, 10 skipped.</li>
 </ul>
 <h3>Needs you</h3>
-<ul><li><b>The Lichtblick download</b> (Foxglove's MPL fork, for the Foxglove backdoor), parked behind this round:
-<code>lichtblick-web.tar.gz</code>, 40.8 MB, v1.31.0 (2026-11-16), from github.com/lichtblick-suite/lichtblick releases.
-I fetch it only with your yes (a peer session's yes doesn't count for a download).</li></ul>
+<ul><li><b>One command for the Foxglove backdoor without sign-in:</b> <code>robot-dashboard lichtblick fetch</code> downloads
+<code>lichtblick-web.tar.gz</code> (40.8 MB, v1.31.0 of 2026-11-16, from the github.com/lichtblick-suite/lichtblick releases,
+MPL-2.0). It checks the size, refuses any archive member outside the build, and records its origin and sha256. I didn't
+run it because a download needs your yes. Everything after it is built and tested against a fixture archive:
+<code>robot-dashboard serve</code> serves the build, and Open in Foxglove then opens the run's chunks with the layout in
+a Lichtblick tab (<code>tests/test_lichtblick.py</code>). Not verified against the real Lichtblick build, since it isn't
+downloaded.</li></ul>
 </section>
 
 

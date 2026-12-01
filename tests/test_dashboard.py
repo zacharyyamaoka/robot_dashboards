@@ -56,10 +56,23 @@ def app(tmp_path):
     flush = recorder_runs.FLUSH_EVERY_S
     recorder_runs.FLUSH_EVERY_S = 0.0  # flush on every log: the open run below is all on disk, as after >1 s live
     try:
-        _seed(root, "still open", "real", 0.3, close=False)
+        still_open = _seed(root, "still open", "real", 0.3, close=False)
+        # WHY wait: data_recorder may flush from a writer thread (its in-flight run/1.2 work), so an open run's
+        # messages reach the disk shortly after log() returns, not inside it; the contract is "all but the last second"
+        import time
+
+        deadline = time.time() + 5.0
+        while time.time() < deadline:
+            entry = catalog.selection_of([still_open.run_id], [root])[0]
+            try:
+                if sum(len(t) for t, _ in catalog.read(entry).topics.values()) >= 2 * len(T):
+                    break
+            except Exception:  # not one whole chunk on disk yet
+                pass
+            time.sleep(0.05)
     finally:
         recorder_runs.FLUSH_EVERY_S = flush
-    served = start([root], port=0, cache=tmp_path / "cache")
+    served = start([root], port=0, cache=tmp_path / "cache", lichtblick_home=False)
     yield served, root
     served.stop()
 

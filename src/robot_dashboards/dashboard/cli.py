@@ -42,7 +42,15 @@ def main(argv: list[str] | None = None) -> int:
     cat.add_argument("--rebuild", action="store_true", help="convert every run again (after a converter change)")
     cat.add_argument("--use-cases", default=None, help="per-run dashboards logged into each run: trajectory_comparison,"
                      "robot_state (default: both) or none")  # fmt: skip
+    lb = sub.add_parser("lichtblick", help="Lichtblick (open-source Foxglove, no sign-in) for the Foxglove backdoor")
+    lb.add_argument("action", choices=("fetch", "status"), help="fetch: download the pinned release once; status: where")
+    lb.add_argument("--archive", type=Path, default=None, help="use this lichtblick-web.tar.gz instead of downloading")
     args = parser.parse_args(argv)
+
+    if args.command == "lichtblick":
+        from robot_dashboards import lichtblick
+
+        return lichtblick.main(args)
 
     from data_recorder import runs as recorder
 
@@ -58,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
     roots = args.root or recorder.roots()
     app = start(roots, host=args.host, port=args.port)
     print(f"Robot Dashboard: {app.url}")
+    if app.lichtblick_url:
+        print(f"Lichtblick (Open in Foxglove's no-sign-in link): {app.lichtblick_url}")
     print(f"runs from: {', '.join(str(r) for r in roots)}")
     if not args.no_browser:
         webbrowser.open(app.url)

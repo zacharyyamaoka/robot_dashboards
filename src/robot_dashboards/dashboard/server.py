@@ -39,6 +39,7 @@ import time
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, quote, urlsplit
 
 from data_recorder import runs as recorder
@@ -107,6 +108,8 @@ class App:
     lock: threading.Lock = field(default_factory=threading.Lock)
     opened: list[subprocess.Popen] = field(default_factory=list)
     sources: list[dict] = field(default_factory=list)  # what was opened this session: folders, files, connections
+    lichtblick: Any = None  # the Lichtblick static server, when its build has been fetched (robot_dashboards.lichtblick)
+    lichtblick_url: str | None = None
 
     def add_source(self, body: dict) -> dict:
         """Open a path (a run folder, a root, .mcap file(s)) or a live connection URL; returns the source."""
@@ -168,6 +171,9 @@ class App:
                 self.viewer.wait(timeout=10)
             except (ProcessLookupError, subprocess.TimeoutExpired):
                 pass
+        if self.lichtblick is not None:
+            self.lichtblick.shutdown()
+            self.lichtblick.server_close()
         if self.server is not None:
             self.server.shutdown()
             self.server.server_close()
@@ -253,7 +259,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         base = f"http://{self.app.host}:{self.app.port}"
         chunk_urls = [f"{base}/runs/{selected[0].run_id}/{Path(m).name}" for m in export["mcaps"]]
         layout_url = f"{base}/foxglove/layouts/{Path(export['layout']).name}"
-        export.update(render.foxglove_links(chunk_urls, layout_url))
+        export.update(render.foxglove_links(chunk_urls, layout_url, lichtblick=self.app.lichtblick_url))
         return export
 
     # ── routes
@@ -375,7 +381,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def start(roots: list[Path] | None = None, *, host: str = "127.0.0.1", port: int | None = None,
-          cache: Path | None = None) -> App:  # fmt: skip
+          cache: Path | None = None, lichtblick_home: Path | bool | None = None) -> App:  # fmt: skip
     """Start the server in a thread (port None: DEFAULT_PORT, else the next free one)."""
     app = App(list(roots or recorder.roots()), host, 0, Path(cache or CACHE))
     handler = type("BoundHandler", (Handler,), {"app": app})
@@ -391,6 +397,12 @@ def start(roots: list[Path] | None = None, *, host: str = "127.0.0.1", port: int
         raise OSError(f"no free port among {candidates}: {last}")
     app.port = int(app.server.server_address[1])
     threading.Thread(target=app.server.serve_forever, daemon=True).start()
+    if lichtblick_home is not False:
+        from robot_dashboards import lichtblick
+
+        root = lichtblick.web_root(lichtblick_home or None)
+        if root is not None:  # fetched once by `robot-dashboard lichtblick fetch`; served beside the dashboard
+            app.lichtblick, app.lichtblick_url = lichtblick.serve(root)
     return app
 
 

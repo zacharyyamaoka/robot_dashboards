@@ -205,6 +205,13 @@ async function openInRerun(ids) {
 
 async function openInFoxglove(ids) {
   if (ids.length !== 1) return toast('Foxglove opens one run at a time: select one');
+  // WHY Lichtblick first when it is served: it opens the run's chunks AND the layout with no sign-in (layoutUrl);
+  // Foxglove desktop needs an account and a one-time Import from file for the layout
+  const export_ = await (await fetch(`/api/foxglove?runs=${encodeURIComponent(ids[0])}&layout=${encodeURIComponent(state.layout)}`)).json();
+  if (export_.ok && export_.lichtblick_link) {
+    window.open(export_.lichtblick_link, '_blank', 'noopener');
+    return toast(`Opened ${export_.chunk_urls.length} chunk(s) with this layout in Lichtblick (a new tab)`);
+  }
   const reply = await (await fetch(`/api/open-in-foxglove?runs=${encodeURIComponent(ids[0])}&layout=${encodeURIComponent(state.layout)}`, { method: 'POST' })).json();
   if (!reply.ok) return toast(`Could not open: ${reply.error}`);
   try { await navigator.clipboard.writeText(reply.layout); } catch {}

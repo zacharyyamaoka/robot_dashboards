@@ -80,13 +80,13 @@ def foxglove_export(layout: layouts.Layout, entry: Any, out_dir: Path) -> dict[s
             "how": f"Foxglove ▸ Layouts ▸ Import from file… ▸ {target} (once per robot; then pick “{target.stem}”)"}
 
 
-def foxglove_links(chunk_urls: Sequence[str], layout_url: str) -> dict[str, Any]:
+def foxglove_links(chunk_urls: Sequence[str], layout_url: str, lichtblick: str | None = None) -> dict[str, Any]:
     """Deep links that open a run's chunks (served over HTTP with Range) as ONE stitched source.
 
     - `foxglove_link`: Foxglove desktop, `foxglove://open?ds=remote-file&ds.url=…` (one ds.url per chunk). Its layout
       cannot ride along: Foxglove 3.6.1 takes only `layoutId`, a layout saved in the account (Import from file once).
-    - `lichtblick_link`: Lichtblick (the MPL fork, no sign-in), when `ROBOT_DASHBOARD_LICHTBLICK_URL` names a served
-      build: the same source plus `layoutUrl`, so the layout comes with it (the trial of 2026-11-30, its screenshot 7b).
+    - `lichtblick_link`: Lichtblick (the MPL fork, no sign-in), when its build is served (`lichtblick`, else
+      `ROBOT_DASHBOARD_LICHTBLICK_URL`): the same source plus `layoutUrl`, so the layout comes with it (trial 7b).
     """
     import os
     from urllib.parse import quote
@@ -94,7 +94,7 @@ def foxglove_links(chunk_urls: Sequence[str], layout_url: str) -> dict[str, Any]
     sources = "&".join(f"ds.url={quote(u, safe='')}" for u in chunk_urls)
     links = {"chunk_urls": list(chunk_urls), "layout_url": layout_url,
              "foxglove_link": f"foxglove://open?ds=remote-file&{sources}"}  # fmt: skip
-    lichtblick = os.environ.get("ROBOT_DASHBOARD_LICHTBLICK_URL")
+    lichtblick = lichtblick or os.environ.get("ROBOT_DASHBOARD_LICHTBLICK_URL")
     if lichtblick:
         links["lichtblick_link"] = f"{lichtblick.rstrip('/')}/?ds=remote-file&{sources}&layoutUrl={quote(layout_url, safe='')}"
     return links
