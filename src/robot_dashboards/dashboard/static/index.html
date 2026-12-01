@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Dashboard</title>
+<!-- The Robot Dashboard (robot_dashboards.dashboard; picks of 2026-11-30: D1 side-rail shell, D4 Home, D2 Runs, D3 Ctrl+K,
+     D5 "Open in Rerun" on every run). Stock parts: data-ui's <data-rail> and <data-views> (vendored in data-ui/, never
+     edited), the Rerun web viewer for the robot viewer. What is ours: app.js (routing, Home, the palette) and app.css. -->
+<link rel="stylesheet" href="/static/data-ui/data-ui.css">
+<link rel="stylesheet" href="/static/app.css">
+<script>
+  try { const t = new URLSearchParams(location.search).get('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
+</script>
+<script type="module" src="/static/app.js"></script>
+</head>
+<body class="data-ui">
+<data-rail id="rail" mode="wide" open-mode="wide" brand="Robot Dashboard" search="Jump to a run or view…" search-keys="Ctrl K" storage-key="robot-dashboard" label="Robot Dashboard"></data-rail>
+<div class="shell" id="shell" data-page="home">
+  <aside id="runlist" class="runlist" data-resizable="right" data-resizable-min="260" data-resizable-max="1100" data-resizable-key="robot-dashboard/runlist" aria-label="Runs">
+    <div class="runlist-head">
+      <span class="runlist-title">Runs</span>
+      <span class="runlist-sel" id="sel-count">none selected</span>
+    </div>
+    <data-views id="runs" src="/api/runs.base" view="Runs" toolbar="bar" views="dropdown" selectable no-url open="side" status="off" aria-label="Runs"></data-views>
+  </aside>
+  <main id="main" class="main">
+    <section class="page" data-page="home" id="page-home" aria-label="Home"></section>
+    <section class="page" data-page="robot_viewer" id="page-robot_viewer" aria-label="Robot viewer" hidden>
+      <header class="viewer-head">
+        <div class="viewer-title">
+          <h1>Robot viewer</h1>
+          <div class="chips" id="viewer-chips"></div>
+        </div>
+        <div class="viewer-actions">
+          <span class="viewer-status" id="viewer-status"></span>
+          <button type="button" class="dv-btn" data-act="keep-selection">Keep</button>
+          <button type="button" class="dv-btn primary" data-act="open-in-rerun">Open in Rerun</button>
+        </div>
+      </header>
+      <div class="viewer-notes" id="viewer-notes" hidden></div>
+      <div class="viewer-empty" id="viewer-empty" hidden>Select a run in the list (or press <kbd>Ctrl</kbd> <kbd>K</kbd>) to draw it here.</div>
+      <iframe id="viewer" class="viewer" title="Rerun: composed robot viewer" allow="fullscreen"></iframe>
+    </section>
+  </main>
+</div>
+<div class="palette-backdrop" id="palette" hidden>
+  <div class="palette" role="dialog" aria-modal="true" aria-label="Jump to">
+    <input id="palette-input" type="text" placeholder="Search runs, views and actions…  (kind:fault, deployment:ur5e…)" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list">
+    <ul id="palette-list" role="listbox"></ul>
+    <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>Ctrl</kbd>+<kbd>↵</kbd> add to selection</span><span><kbd>Esc</kbd> close</span></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

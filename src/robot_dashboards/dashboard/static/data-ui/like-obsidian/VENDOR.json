@@ -1,0 +1,11 @@
+{
+ "repo": "/home/bam/like_obsidian_md_viewer",
+ "ref": "main",
+ "commit": "287c906ce6af203b6c975f4b2ed0e238d52f4e1e",
+ "subject": "Report builder for the editable Properties panel; report media stays local",
+ "date": "2026-11-01T03:56:17-07:00",
+ "built_with": "npm ci + npm run build:embed (embed.vite.config.js) on a git archive of the commit",
+ "manifest_sha256": "94d2f866b6b00c49933acfb909549e8e152778961f539479bb95e3b223f444fd",
+ "files": 120,
+ "license": "MIT (a fork of kenforthewin/atomic-editor; LICENSE beside this file)"
+}

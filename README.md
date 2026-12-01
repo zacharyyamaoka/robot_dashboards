@@ -64,6 +64,22 @@ rv.save("page.rrd", description, run, sources=("real", "mujoco_twin"))   # a com
 every backend of the CAN 11 pendulum, and `examples/robot_viewer/demo_cells.py` covers the multi-part
 bam_robot_descriptions cells. Report: `reports/composed-robot-viewer-2026-11-29.html`.
 
+## The Robot Dashboard: one door to every run
+
+```bash
+robot-dashboard serve                    # every root data_recorder.runs.roots() lists (default /archive/datasets/runs)
+robot-dashboard serve --root /tmp/runs   # another root; --port, --no-browser
+```
+
+A side-rail shell over data_recorder's run/1 folders (one folder per run: `run.json` + MCAP, written by
+`data_recorder.runs.record()`; contract `/home/bam/data_recorder/docs/RUN_FOLDER.md`). **Home** says what the robots did
+today (runs, faults, storage by kind). **Runs** is data-ui's table with tag facets. The **robot viewer**, the default
+per-run view, embeds the composed robot viewer below over the selected runs, one source per run, coloured by backend.
+**Ctrl+K** reaches any run, view or action. **Open in Rerun** opens the same page in the native viewer. The selection
+is in the URL (`#robot_viewer?runs=<id>,<id>`). Add a view with one `View(...)` in `dashboard/views.py` plus its page in
+`dashboard/static/app.js`. Seed test runs with `examples/dashboard/seed_runs.py --root <tmp>`. Report:
+`reports/robot-dashboard-2026-11-30.html`.
+
 ## Bring your own data
 
 - **Convert to robot_msgs** and pass the messages; the `robot_msgs` adapter is the identity.

@@ -31,12 +31,18 @@ dependencies = [
     # WHY traj-compare[rerun]: the trajectory_comparison dashboard IS traj_compare's "Target vs run" Rerun viewer
     # (rerun_target_run, V2), called rather than copied, so the dashboard and traj_compare's Open in Rerun never drift.
     "traj-compare[rerun]>=0.1.0",
+    # WHY data-recorder: the Robot Dashboard (robot-dashboard serve) reads run/1 folders only, through its catalog() and
+    # read_messages() (data_recorder docs/RUN_FOLDER.md, frozen), never its own parser of the files.
+    "data-recorder>=0.1.0",
 ]
 
 [project.optional-dependencies]
 # WHY optional: only the ROS 2 adapter (adapters/ros2.py) needs rosbags; robot_msgs.ros does the decoding.
 ros = ["robot-msgs[ros]"]
 test = ["pytest>=8", "robot-msgs[ros]"]
+
+[project.scripts]
+robot-dashboard = "robot_dashboards.dashboard.cli:main"
 
 [project.entry-points."robot_msg_viz.gallery"]
 # WHY an entry point: robot_msg_viz's landing page lists these use cases without importing this package.
@@ -53,6 +59,7 @@ packages = ["src/robot_dashboards"]
 robot-msg-viz = { path = "/home/bam/robot_msg_viz", editable = true }
 robot-msgs = { path = "/home/bam/robot_msgs", editable = true }
 traj-compare = { path = "/home/bam/traj_compare", editable = true }
+data-recorder = { path = "/home/bam/data_recorder", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
