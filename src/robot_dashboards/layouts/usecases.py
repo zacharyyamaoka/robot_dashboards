@@ -146,6 +146,7 @@ MISSING = {
     "object_detection": "needs Image + Detection2DArray topics (camera frames live in media/*.mp4, not the MCAP)",
     "detection_3d": "needs PointCloud, Detection3DArray, CameraInfo topics",
     "rgbd_camera": "needs rgb/depth Image + CameraInfo topics (camera frames live in media/*.mp4)",
+    "felt_vs_seen_plane": "needs touch-probe contacts + a depth camera's cloud of one surface (bed_compare in the hand-eye box builds them)",
     "sim2real_pendulum": "needs a Dataset adapter: servo_state + link_angle + imu streams per backend",
     "sim2real_five_bar": "needs a Dataset adapter: servo_state + tool streams per backend",
     "sim2real_diff_drive": "needs a Dataset adapter: wheels + imu + pose streams per backend",
