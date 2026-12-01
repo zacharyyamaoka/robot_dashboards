@@ -23,17 +23,17 @@ REPORT = MAIN / "reports" / "robot-dashboard-2026-11-30.html"
 REL = "media/robot-dashboard-2026-11-30"
 
 
-def still(name: str, alt: str, width: int = 960) -> str:
+def still(name: str, alt: str, width: int = 840) -> str:
     image = Image.open(MEDIA / f"{name}.jpg").convert("RGB")
     if image.width > width:
         image = image.resize((width, round(image.height * width / image.width)), Image.LANCZOS)
     buffer = io.BytesIO()
-    image.save(buffer, "JPEG", quality=62, optimize=True)
+    image.save(buffer, "JPEG", quality=58, optimize=True)
     data = base64.b64encode(buffer.getvalue()).decode()
     return f'<img src="data:image/jpeg;base64,{data}" alt="{html.escape(alt)}" loading="lazy">'
 
 
-def fig(name: str, caption: str, width: int = 960) -> str:
+def fig(name: str, caption: str, width: int = 840) -> str:
     return f"<figure>{still(name, caption, width)}<figcaption>{caption}</figcaption></figure>"
 
 
@@ -57,6 +57,95 @@ def mosaic_html(doc: dict, tree: object = None) -> str:
     pct = float(tree.get("splitPercentage", 50))
     return (f'<div class="fbox fsplit {tree["direction"]}"><div style="flex:{pct}">{mosaic_html(doc, tree["first"])}</div>'
             f'<div style="flex:{100 - pct}">{mosaic_html(doc, tree["second"])}</div></div>')
+
+
+def catalog_section() -> str:
+    """Round 3 (2026-11-30, after the Foxglove/Rerun trials): Rerun 0.44's catalog IS the run dashboard; we generate."""
+    return f"""
+<section class="update">
+<h2>Update (round 3): Rerun 0.44's catalog is the run dashboard; this repo generates what it shows</h2>
+<p class="verdict"><b>Built and landed.</b> <code>robot-dashboard catalog</code> does four things:</p>
+<ul>
+  <li>converts every run folder to one .rrd;</li>
+  <li>puts each robot's runs in one dataset;</li>
+  <li>starts a pinned Rerun 0.44 catalog server on 127.0.0.1;</li>
+  <li>registers our layouts on it by name: composed_robot (the default), joint_tracking, events_timeline, plus a runs table.</li>
+</ul>
+<p>The table, its filters and sorting, opening a run and switching layouts are Rerun's own; we write none of that UI. This
+follows the trial session's recommendation (<code>reports/foxglove-rerun-as-dashboard-2026-11-30.html</code>). The app's
+Home and Runs pages stay as they are and won't grow.</p>
+<video src="{REL}/hero-catalog.mp4" autoplay muted loop playsinline controls></video>
+<p class="small">The real 0.44 web viewer on the real server, headless and played at 7×. Path: the UR5e dataset's runs table
+→ the faulted run, opened at its fault by a deep link (<code>#when=t@+1.9s</code>, the 1.9–2.4 s window selected) → the same
+run in joint_tracking → events_timeline → the 150 s soak, whose three 60 s MCAP chunks open as one recording. The layouts
+were switched between page loads through the catalog API, because egui's dropdown doesn't open under headless clicks. The
+dropdown does show the current layout by name.</p>
+<div class="grid2">
+{fig("40-catalog-runs", "One dataset per robot; the runs table has a column per run.json field. Fault text, status (crashed shown as crashed), per-event counts (n_fault, n_cycle…) and tags come for free as recording properties.")}
+{fig("41-fault-run-composed", "The faulted run opened by its deep link: the composed robot viewer is the dataset's default. The URDF arm, every joint in degrees, command (amber) over the run (white).")}
+{fig("42-fault-run-joint-tracking", "The same run in joint_tracking: the layout spec's joint-tracking page, mapped onto the composed viewer's entities (one copy of the data serves every layout).")}
+{fig("43-fault-run-events", "events_timeline: run.event() as a log (the fault in WARN) over every joint's position.")}
+{fig("44-soak-three-chunks", "The 150 s soak: three 60 s MCAP chunks, one recording, one timeline (the converter reads every chunk through data_recorder).")}
+</div>
+<h3>What a run becomes</h3>
+<ul>
+  <li><b>One .rrd per run</b>, derived and regenerable; the run folder stays the record. They live in
+  <code>~/.cache/robot-dashboard/catalog/&lt;dataset&gt;/</code>.
+    <ul>
+      <li><code>recording_id</code> is the run id, so the catalog's segment id is the run id. The recording is named after the run.</li>
+      <li>It holds the composed viewer's data as one source named <code>run</code>, so one blueprint fits every run of a
+      robot. The run's events are text logs on <code>/events/&lt;name&gt;</code>, WARN for fault, fail, error or abort.</li>
+      <li>Every run.json field, the per-event counts and the tags become <code>run:*</code> recording properties.</li>
+      <li>Duration is the log span. A 150 s soak written in 1.7 s of wall time is 150 s.</li>
+    </ul></li>
+  <li><b>Sync is incremental.</b> Only new or changed runs are converted, the .rrd of a vanished run is removed (only
+  files the catalog wrote), and <code>--rebuild</code> converts everything again.</li>
+  <li><b>No blueprint inside the .rrd.</b> One embedded in the recording overrode the dataset's default, left the switcher
+  on <code>&lt;unnamed&gt;</code>, and hid the 3D arm (measured).</li>
+</ul>
+<h3>Foxglove, the deep-inspection backdoor</h3>
+<p>The dashboard server now serves each run's own files read-only, with HTTP Range and CORS, at <code>/runs/&lt;run_id&gt;/&lt;file&gt;</code>
+(path traversal is refused), and the layouts at <code>/foxglove/layouts/</code>. <code>/api/foxglove</code> returns
+<code>foxglove://open?ds=remote-file&amp;ds.url=…</code> with one <code>ds.url</code> per chunk, so Foxglove stitches the run
+without command-line file arguments. When <code>ROBOT_DASHBOARD_LICHTBLICK_URL</code> names a served Lichtblick build, it also
+returns that link with <code>layoutUrl</code>, which brings the layout along. Not verified in Foxglove: it needs your sign-in.</p>
+<h3>Proved (round 3)</h3>
+<ul>
+  <li><b>The real 0.44 server and web viewer</b> (stills and hero above): two datasets (6 + 6 runs), every layout
+  registered by name with composed_robot the default, the runs table with our columns, a deep link at the fault, each
+  layout rendering, and the soak's three chunks stitched.</li>
+  <li><b>Tests:</b> <code>tests/test_rerun_catalog.py</code> (5 tests, runs from <code>record()</code>):
+    <ul>
+      <li>one dataset per robot;</li>
+      <li>incremental sync;</li>
+      <li>the entities, events and properties in a run's .rrd, with no blueprint embedded;</li>
+      <li>every layout series resolving to an entity the .rrd holds;</li>
+      <li>stale removal;</li>
+      <li>the real pinned 0.44 server registering every layout, with segment id = run id and the property columns present.</li>
+    </ul>
+  Full suite: 87 passed, 10 skipped.</li>
+</ul>
+<h3>Decided for you</h3>
+<ul>
+  <li><b>One dataset per deployment</b>, not one for every run: a robot's runs share joints, so per-joint layouts fit all
+  of them. The catalog lists each robot as a dataset.</li>
+  <li><b>Rerun 0.44 in its own env</b> (<code>~/.local/share/robot-dashboard/rerun-0.44</code>, created by uv on first use).
+  The shared 0.40 pin is untouched; 0.44 reads the 0.40 files and the 0.40-written blueprints. Undo: delete that folder.</li>
+  <li><b>Display units</b> are robot_viewer's (degrees, N·m), not <code>data_recorder.schema.device_field</code>'s names. The
+  catalog reuses the composed viewer's entities, so its plots are already in degrees and there is one copy of the data.</li>
+</ul>
+<h3>Left</h3>
+<ul>
+  <li><b>data_recorder</b> (reported to its session, not edited here): a <code>run.event()</code> logged ahead of the data
+  moves the writer to a later chunk and strands everything after it. My first soak was 1.4 KB / 1.4 KB / 2 MB; it is fixed
+  in the seeder by logging in time order.</li>
+  <li><b>The Foxglove Run browser extension</b> and a served Lichtblick build: the trial's kit isn't in git, and Lichtblick is
+  a download. Both are next if you want Foxglove as a browser too.</li>
+  <li><b>Server lifetime:</b> the OSS catalog server is in-memory. <code>robot-dashboard catalog</code> rebuilds it at every
+  launch, so a run recorded after launch needs a relaunch.</li>
+</ul>
+</section>
+"""
 
 
 def layouts_section() -> str:
@@ -199,13 +288,16 @@ def main() -> None:
 <header>
   <p class="eyebrow">robot_dashboards · 2026-11-30 · Claude Code (Opus 5.5)</p>
   <h1>Robot Dashboard: one door to every run</h1>
-  <p class="small">Newest first: round 2 (layouts, Foxglove and Rerun backdoors, sources) is the next section; round 1 follows it.</p>
+  <p class="small">Newest first: round 3 (Rerun's catalog as the dashboard), then round 2 (layouts, Foxglove and Rerun
+  backdoors, sources), then round 1 (the app).</p>
   <p class="verdict"><b>Built and landed.</b> <code>robot-dashboard serve</code> opens D1's side-rail shell with D4's Home,
   D2's Runs table, D3's Ctrl+K and D5's "Open in Rerun" on every run. <b>The default per-run view is the composed robot viewer</b>
   (<code>robot_dashboards.robot_viewer</code>), embedded. It reads run/1 folders only, through <code>data_recorder.runs</code>.
   Verified in the real app on 11 seeded runs. A run that is still recording, or crashed, is drawn up to its last flushed
   second, and the page says so (data_recorder e2e51ac flushes every second).</p>
 </header>
+
+{catalog_section()}
 
 {layouts_section()}
 

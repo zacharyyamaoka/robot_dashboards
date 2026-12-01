@@ -15,6 +15,8 @@ Endpoints (127.0.0.1 only; standard library HTTP):
     GET  /api/sources                    roots, opened folders/files and live connections
     POST /api/sources {path} | {url}     open a run folder, a root, .mcap file(s), or a live connection (Rerun / Foxglove)
     GET  /rrd/<key>.rrd                  a built page (CORS on: the Rerun web viewer fetches it from its own origin)
+    GET  /runs/<run_id>/<file>           a run's own files, read-only, with HTTP Range + CORS (Foxglove's remote-file source)
+    GET  /foxglove/layouts/<name>.json   a generated Foxglove layout (Lichtblick's layoutUrl)
     POST /api/open-in-rerun?runs=a,b&layout=k   the same page in the native Rerun viewer (D5's backdoor); &dry=1 builds only
     POST /api/keep?run=<id>&keep=1|0     pins a run (run.json `keep`, through data_recorder.runs.update)
 
@@ -29,6 +31,7 @@ import http.server
 import json
 import mimetypes
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -209,12 +212,49 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise KeyError("pick at least one run (?runs=<run_id>,…)")
         return catalog.selection_of(ids, self.app.roots)
 
+    def _run_file(self, route: str) -> None:
+        """A run's file by run id: only what the folder holds or run.json's files[] names (a wrapped .mcap), never a
+        path from the URL. Range requests answered with 206 (Foxglove's remote-file source reads MCAP by ranges)."""
+        parts = [p for p in route.split("/") if p]
+        if len(parts) != 3:
+            return self._error(400, "/runs/<run_id>/<file>")
+        _, run_id, name = parts
+        entry = catalog.selection_of([run_id], self.app.roots)[0]
+        listed = {Path(f["path"]).name: (entry.path / f["path"]) for f in entry.manifest.get("files", [])}
+        target = listed.get(name) or entry.path / name
+        if not target.is_file() or (target.parent != entry.path and name not in listed):
+            return self._error(404, f"no {name} in run {run_id}")
+        size = target.stat().st_size
+        start, end = 0, size - 1
+        wanted = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range", ""))
+        if wanted and (wanted.group(1) or wanted.group(2)):
+            if wanted.group(1):
+                start = int(wanted.group(1))
+                end = min(int(wanted.group(2)), size - 1) if wanted.group(2) else size - 1
+            else:
+                start = max(0, size - int(wanted.group(2)))
+            if start > end:
+                return self._send(416, b"", "text/plain", {"Content-Range": f"bytes */{size}"})
+        with open(target, "rb") as handle:
+            handle.seek(start)
+            body = handle.read(end - start + 1)
+        status = 206 if wanted else 200
+        extra = {"Accept-Ranges": "bytes", "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges"}
+        if wanted:
+            extra["Content-Range"] = f"bytes {start}-{end}/{size}"
+        return self._send(status, body, "application/octet-stream", extra)
+
     def _foxglove(self, query: dict) -> dict:
         selected = self._runs(query)
         if len(selected) != 1:
             raise ValueError("Foxglove opens one run at a time (several runs share topic names and would merge)")
         layout = layouts.get(query.get("layout", [layouts.DEFAULT])[0])
-        return render.foxglove_export(layout, selected[0], self.app.cache.parent / "foxglove")
+        export = render.foxglove_export(layout, selected[0], self.app.cache.parent / "foxglove")
+        base = f"http://{self.app.host}:{self.app.port}"
+        chunk_urls = [f"{base}/runs/{selected[0].run_id}/{Path(m).name}" for m in export["mcaps"]]
+        layout_url = f"{base}/foxglove/layouts/{Path(export['layout']).name}"
+        export.update(render.foxglove_links(chunk_urls, layout_url))
+        return export
 
     # ── routes
     def do_HEAD(self) -> None:
@@ -270,6 +310,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 port = self.app.web_viewer()
                 return self._json({"ok": True, "viewer_url":
                                    f"http://127.0.0.1:{port}/?hide_welcome_screen=true&url={quote(url, safe='')}"})
+            if route.startswith("/runs/"):
+                return self._run_file(route)
+            if route.startswith("/foxglove/layouts/"):
+                name = Path(route).name
+                if not name.endswith(".json") or "/" in name:
+                    return self._error(400, "bad name")
+                return self._file(self.app.cache.parent / "foxglove" / "layouts" / name)
             if route.startswith("/rrd/"):
                 name = Path(route).name
                 if not name.endswith(".rrd") or "/" in name:

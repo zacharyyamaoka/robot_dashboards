@@ -43,16 +43,19 @@ E001_BACKENDS = ("real", "mujoco_twin", "remote", "mujoco_frictionless", "analyt
 def _log_servo(run, t: np.ndarray, names: tuple[str, ...], q: np.ndarray, qd: np.ndarray | None,
                tau: np.ndarray | None, cmd_t: np.ndarray | None = None, cmd_q: np.ndarray | None = None,
                cmd_qd: np.ndarray | None = None, fault_at: float | None = None) -> None:  # fmt: skip
-    for k, tk in enumerate(t):
-        fault = None
-        if fault_at is not None:
-            fault = np.full(len(names), 33 if tk >= fault_at else 0)
-        run.log("/servo/state", ServoState(name=names, position=q[k], velocity=None if qd is None else qd[k],
-                                           effort=None if tau is None else tau[k], fault=fault, seq=k), t=float(tk))
+    """Log state and command in time order, as a live driver does. WHY merged by time: run/1.1 chunks only move
+    forward, so a whole stream logged after another would land in the last 60 s chunk."""
+    ticks = [(float(tk), 0, k) for k, tk in enumerate(t)]
     if cmd_t is not None:
-        for k, tk in enumerate(cmd_t):
+        ticks += [(float(tk), 1, k) for k, tk in enumerate(cmd_t)]
+    for tk, which, k in sorted(ticks):
+        if which == 0:
+            fault = None if fault_at is None else np.full(len(names), 33 if tk >= fault_at else 0)
+            run.log("/servo/state", ServoState(name=names, position=q[k], velocity=None if qd is None else qd[k],
+                                               effort=None if tau is None else tau[k], fault=fault, seq=k), t=tk)
+        else:
             run.log("/servo/command", ServoCommand(name=names, position=cmd_q[k],
-                                                   velocity=None if cmd_qd is None else cmd_qd[k]), t=float(tk))
+                                                   velocity=None if cmd_qd is None else cmd_qd[k]), t=tk)
 
 
 def seed_e001(root: Path) -> list[str]:
@@ -154,9 +157,15 @@ def seed_soak(root: Path, seconds: float = 150.0, rate_hz: float = 50.0) -> str:
         run.attach(UR5E_URDF)
         for mesh in sorted((UR5E_URDF.parent / "meshes").glob("*.stl")):
             run.attach(mesh, f"meshes/{mesh.name}")
+        velocity = np.gradient(measured, t, axis=0)
+        # each cycle's event, then that cycle's samples: in time order, so each 60 s chunk gets its own data
         for k in range(int(seconds // period) + 1):
-            run.event("cycle", t=k * period, end=min((k + 1) * period, seconds), index=k)
-        _log_servo(run, t, names, measured, np.gradient(measured, t, axis=0), effort, t, command, None)
+            start, stop = k * period, min((k + 1) * period, seconds)
+            run.event("cycle", t=start, end=stop, index=k)
+            span = (t >= start) & (t < stop)
+            if span.any():
+                _log_servo(run, t[span], names, measured[span], velocity[span], effort[span], t[span], command[span],
+                           None)  # fmt: skip
     return run.run_id
 
 

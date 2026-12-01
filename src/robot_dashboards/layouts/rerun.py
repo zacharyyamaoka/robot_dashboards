@@ -59,10 +59,13 @@ def _get(tree: Any, accessor: str, index: int | None) -> float | None:
 # ── blueprint ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-def blueprint_of(node: L.Node, name: str | None = None) -> Any:
+def blueprint_of(node: L.Node, name: str | None = None, entity: Any = None) -> Any:
+    """The spec as a Rerun container. `entity(series) -> path | None` maps a series to where its data is logged
+    (default: this module's own layout; the run catalog maps onto robot_viewer's /robot/<part>/<signal>/run)."""
+    entity = entity or (lambda s: f"{series_entity(s)}/**")
     if isinstance(node, L.Plot):
-        return rrb.TimeSeriesView(name=name or node.title, origin="/",
-                                  contents=[f"{series_entity(s)}/**" for s in node.series])  # fmt: skip
+        contents = [path for s in node.series if (path := entity(s))]
+        return rrb.TimeSeriesView(name=name or node.title, origin="/", contents=contents)
     if isinstance(node, L.EventLog):
         return rrb.TextLogView(name=name or node.title, origin="/events")
     if isinstance(node, L.RawMessages):
@@ -72,12 +75,12 @@ def blueprint_of(node: L.Node, name: str | None = None) -> Any:
     if isinstance(node, L.Scene3D):
         return rrb.Spatial3DView(name=name or node.title, origin="/world")
     if isinstance(node, L.Split):
-        children = [blueprint_of(c) for c in node.children]
+        children = [blueprint_of(c, entity=entity) for c in node.children]
         if node.direction == "row":
             return rrb.Horizontal(*children, column_shares=list(node.shares) or None, name=name)
         return rrb.Vertical(*children, row_shares=list(node.shares) or None, name=name)
     if isinstance(node, L.Tabs):
-        return rrb.Tabs(*[blueprint_of(child, title) for title, child in node.tabs], name=name)
+        return rrb.Tabs(*[blueprint_of(child, title, entity) for title, child in node.tabs], name=name)
     raise TypeError(f"no Rerun view for {type(node).__name__}")
 
 

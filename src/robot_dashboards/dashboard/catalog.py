@@ -73,7 +73,20 @@ def wrap_mcap(files: Sequence[Path], into: Path) -> Path:
 
 
 def _duration(manifest: dict[str, Any], entry: recorder.Entry) -> float | None:
+    """The run's length on its own log clock (run/1.1 files[] t_start/t_end), else wall time from started to ended.
+    WHY log time first: a replayed or seeded run is written faster than it ran (a 150 s soak in 1.7 s of wall time)."""
     from datetime import datetime
+
+    spans = [(f["t_start"], f["t_end"]) for f in manifest.get("files", []) if "t_start" in f and "t_end" in f]
+    if spans:
+        return round(max(e for _, e in spans) - min(s for s, _ in spans), 2)
+    if not manifest.get("ended_utc"):  # open (recording or crashed): what its chunks hold so far, on the log clock
+        try:
+            held = recorder.chunks(entry.path)
+        except Exception:
+            held = []
+        if held:
+            return round(max(c.t_end for c in held) - min(c.t_start for c in held), 2)
 
     def parse(text: str | None) -> float | None:
         if not text:

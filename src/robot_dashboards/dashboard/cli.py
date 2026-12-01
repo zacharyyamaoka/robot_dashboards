@@ -5,6 +5,7 @@
     robot-dashboard serve --port 8790 --no-browser
     robot-dashboard open-rerun <run id | run folder> [--layout joint_tracking]     # the backdoors, from the shell
     robot-dashboard open-foxglove <run id | run folder> [--layout joint_tracking]
+    robot-dashboard catalog [--root DIR] [--web]       # Rerun 0.44's catalog over every run: the run table + our layouts
 """
 
 from __future__ import annotations
@@ -32,12 +33,23 @@ def main(argv: list[str] | None = None) -> int:
         sub_parser.add_argument("--layout", default=None, help="a layout key (default: composed_robot)")
         sub_parser.add_argument("--root", type=Path, action="append", help="where to find the run id")
         sub_parser.add_argument("--dry-run", action="store_true", help="print what would open, open nothing")
+    cat = sub.add_parser("catalog", help="Rerun's catalog as the run dashboard: sync run folders to .rrd, serve them")
+    cat.add_argument("--root", type=Path, action="append", help="a runs root (default: data_recorder.runs.roots())")
+    cat.add_argument("--out", type=Path, default=None, help="the catalog folder (default ~/.cache/robot-dashboard/catalog)")
+    cat.add_argument("--port", type=int, default=None, help="the catalog server's port (default: a free one)")
+    cat.add_argument("--web", action="store_true", help="also serve the web viewer, pointed at the catalog")
+    cat.add_argument("--sync-only", action="store_true", help="convert and write layouts, start nothing")
+    cat.add_argument("--rebuild", action="store_true", help="convert every run again (after a converter change)")
     args = parser.parse_args(argv)
 
     from data_recorder import runs as recorder
 
     if args.command in ("open-rerun", "open-foxglove"):
         return _open(args)
+    if args.command == "catalog":
+        from robot_dashboards import rerun_catalog
+
+        return rerun_catalog.main(args)
 
     from robot_dashboards.dashboard.server import start
 

@@ -77,7 +77,12 @@ today (runs, faults, storage by kind). **Runs** is data-ui's table with tag face
 per-run view, embeds the composed robot viewer below over the selected runs, one source per run, coloured by backend.
 **Ctrl+K** reaches any run, view or action. **Open in Rerun** opens the same page in the native viewer. The selection
 is in the URL (`#robot_viewer?runs=<id>,<id>`). Add a view with one `View(...)` in `dashboard/views.py` plus its page in
-`dashboard/static/app.js`. **Layouts** (`src/robot_dashboards/layouts/`): one backend-free spec per layout (composed robot, joint tracking,
+`dashboard/static/app.js`. **Rerun's catalog as the dashboard:** `robot-dashboard catalog [--root DIR] [--web]` converts every run to one .rrd
+(run.json fields + event counts as properties, one dataset per robot), starts a pinned Rerun 0.44 catalog server on
+127.0.0.1 and registers the layouts below as named blueprints (composed_robot the default). The runs table, filters,
+opening a run and switching layouts are Rerun's own (`src/robot_dashboards/rerun_catalog.py`).
+
+**Layouts** (`src/robot_dashboards/layouts/`): one backend-free spec per layout (composed robot, joint tracking,
 events / timeline, raw messages; every robot_dashboards use case through an adapter, or listed with what it lacks; custom
 Foxglove layouts from `~/.config/robot-dashboard/layouts/`) renders to a Rerun blueprint (the app's view, Open in Rerun)
 and to a Foxglove layout JSON (Open in Foxglove: the run's MCAP chunks + the layout to import once per robot).
