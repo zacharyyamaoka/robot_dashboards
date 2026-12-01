@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import signal
 import sys
 import time
 import webbrowser
@@ -34,6 +35,12 @@ def main(argv: list[str] | None = None) -> int:
     print(f"runs from: {', '.join(str(r) for r in roots)}")
     if not args.no_browser:
         webbrowser.open(app.url)
+
+    def _stop(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    # WHY: a SIGTERM (a closed terminal, a supervisor) must stop the Rerun web viewer this server started, as Ctrl+C does
+    signal.signal(signal.SIGTERM, _stop)
     try:
         while True:
             time.sleep(1)
