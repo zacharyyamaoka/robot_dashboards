@@ -83,3 +83,35 @@ a producer holding a touch record copies them across.
 `camera` / `depth_camera` (sensor.CameraInfo), `camera_pose` / `camera_pose_cad` / `camera_pose_truth`
 (geometry.TransformStamped), `seen` / `seen_edges` / `board_corners` / `board_jog` / `touches` / `arm_chart_truth`
 (sensor.PointCloud). `from_messages(numbers)` rebuilds the estimates, so a live feed and a file draw the same way.
+
+## `fit`, per source: the shared fitter's points + fitted belt (additive, 2026-12-01)
+
+Optional. A source that carries raw points may carry the belt model fitted to them by the one shared fitter,
+sim2real `fit/conveyor_model` (docs/conveyor-model-fit.md there; written into a record by bed_level_calibration_agent
+`tools/belt_model_fits.py <evidence.json>`, idempotent). A viewer that finds `source.fit` draws it instead of fitting
+its own; absent, nothing changes. Schema `bam-conveyor-fit/1`:
+
+```
+"fit": {"schema": "bam-conveyor-fit/1", "source", "frame", "frame_note",
+        "model": "conveyor" | "plane",           conveyor: belt (plane + crown + sag) + both rails; plane: ChArUco
+        "nominal": {...},  "params": {...},  "free": [param, ...],   the parameters this source moved; the rest stayed at CAD
+        "sigma": {param: 1-sigma},                the fit's own covariance (a fit residual, NOT the source's budget `sigma`)
+        "evidence_quantities": {<quantity>: value},   the six quantities above, ONLY those in `free` (an untouched rail is absent)
+        "derived": {height_at_ref_m, tilt_left_rad, tilt_along_rad, yaw_rad, crown_m, sag_amplitude_m, rail_width_m, ...},
+        "rails_at_ref": {"left"|"right": {"inner_y_m", "top_z_m"}, "width_m", "direction"},
+        "plane_coef": [a, b, c, d],               robot_msgs Plane (the belt's tangent plane at CAD's reference)
+        "surface": {"xyz_m": [[[x, y, z], ...], ...], "axes"},   (n_u, n_v, 3) the fitted belt top; a plane's = the board's footprint
+        "urdf": "fit_<source>.urdf",              the fitted belt + rails as boxes, beside the JSON
+        "points_file"?: path,  "points_sample": {"xyz_m", "label", "residual_m", "weight"},   label: belt | rail_<side>_top |
+                                                  rail_<side>_side | board_corner | outside; weight 0 = not used
+        "per_label": {label: {"n", "rms_m", "p95_abs_m"}},
+        "footprint_m"?, "direction"?, "jog_m"?, "n_corners"?, "n_frames"?,   (plane only)
+        "sim_errors"?: {<quantity>: fit - truth}}  (sim only)
+```
+
+`frame` names where the points were, and two fits compare only within one frame: `<frame>_commanded` is the arm's
+commanded chart (nominal FK of the joints at contact: touches), `<frame>_via_hand_eye` is the physical belt through the
+hand-eye estimate (cameras). A touch-vs-camera difference crosses them and so includes the arm's kinematic error and the
+hand-eye's (see "`through`" above). ChArUco `raw.frames` (each frame's `corners_base_m`, optional `ids`) is what the
+fitter uses when present: every corner of every jogged frame into one plane, the jog direction from the corners seen in
+both frames.
