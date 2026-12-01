@@ -100,3 +100,20 @@ def test_the_card_renders_and_names_the_split(tmp_path):
     assert "hand-eye" in html and "<svg" in html and "Touch-off" in html
     no_touch = calibration_card.render(ce.without(ce.load(bc.ASSET), "touch"))
     assert "joint space" not in no_touch            # the joint-residual layer appears only when touches were submitted
+
+
+def test_touch_off_reads_the_driver_lanes_runs_as_recorded():
+    """The touch-off dashboard reads data_recorder run/1 folders (the driver lane's /touch/... paths and touch_trip
+    events) directly: every trigger lands on a tick, the arm is drawn from the skeleton, touches are back to back."""
+    from robot_dashboards.dashboards import touch_off_homing as toh
+
+    folders, skeleton = toh.load_runs(toh.ASSET)
+    ticks = toh.ticks_from_runs(folders, skeleton)
+    vals = [dict(zip(i["signals"].names, i["signals"].values)) for _, i in ticks]
+    trips = sum(1 for v in vals if v.get("tripped"))
+    events = sum(1 for f in folders for line in (f / "events.jsonl").read_text().splitlines() if '"touch_trip"' in line)
+    assert trips == events > 0
+    assert [t for t, _ in ticks] == sorted(t for t, _ in ticks)
+    armed = [i["arm"] for _, i in ticks if "arm" in i]
+    assert len(armed[0].points) == len(skeleton["runs"][folders[0].name]["bodies"]) + 1   # bodies + the tool point
+    assert {int(v["touch"]) for v in vals} == set(range(len(folders)))

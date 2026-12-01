@@ -71,7 +71,7 @@ split them (hand_eye_calibration_agent's bed_compare finding).
 |---|---|
 | depth | `depth_mm` (16-bit PNG, mm), `background` (the colour picture of the empty belt), `points_base` (.npy, the depth points in the arm frame through the hand-eye), `camera_info` (`size`, `K`), `edges_m` ([x, y, z, side] rail edge points) |
 | charuco | `board`, `board_jogged` (pictures), `camera_info`, `corners_seen`, `reprojection_rms_px`, `jog_m`, `corners_base_m`, `corners_px`, `board_origin_base_m`, `board_jogged_origin_base_m` |
-| touch | `touches` (one per touch: `id`, `surface`, `approach_dir`, `tip_nominal_m`, `q_contact_rad`, `joint_names`, `contact_sigma_m`, optional `dq_vs_plane_rad`, `sim_truth`), `traces` (bam-touch-off-traces/0, the touch-off dashboard's input) |
+| touch | `touches` (bam-touch-record/1 entries: `id`, `surface`, `approach_dir`, `tip_nominal_m`, `q_contact`, `contact_sigma_m`, `sim_truth`; plus `run_id`, `joint_names`, `dq_vs_plane_rad`, `dq_vs_truth_rad` in sim), `runs` (the data_recorder run/1 folders the touches came from: the touch-off dashboard's input), `skeleton` (bam-arm-skeleton/0: the arm's body origins per tick of each run) |
 
 `touches` carries the bam-touch-record/1 fields (bed_level_calibration_agent docs/touch-record.md) a viewer needs;
 a producer holding a touch record copies them across.

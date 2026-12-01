@@ -215,7 +215,10 @@ def _log_world(stream, ev, camera_pose, camera_pose_cad, camera_pose_truth, seen
                                                      labels=[f"t{i:02d}" for i in range(len(pts))], show_labels=False),
                    static=True)
         belt = pts[surf == 0]
-        if len(belt) >= 4:   # the joint-space keep-out: the touched configurations through nominal FK, as a surface
+        # repeated samples at one point: one vertex per point (their mean), or the triangulation degenerates
+        keys = np.round(belt[:, :2], 3)
+        belt = np.array([belt[(keys == k).all(1)].mean(0) for k in np.unique(keys, axis=0)]) if len(belt) else belt
+        if len(belt) >= 3:   # the joint-space keep-out: the touched configurations through nominal FK, as a surface
             from matplotlib.tri import Triangulation  # noqa: PLC0415  (Delaunay; matplotlib is robot_msgs' plot extra)
 
             tri = Triangulation(belt[:, 0], belt[:, 1]).triangles
@@ -297,7 +300,7 @@ def _log_text(stream, ev):
                      "touch": "the plane fitted to the touches; the green sheet = the touched joint configurations "
                               "through nominal FK (what the arm believes the belt is)",
                      "fused": "every source averaged by its accuracy",
-                     "truth": "the hidden truth (sim only); brown dots = where the arm must be SENT to touch it"}[k]
+                     "truth": "the hidden truth (sim only)"}[k]
             legend.append(f"- {ce.swatch(k)} **{ce.COLOURS[k][2]}**: {lines}")
     legend += ["", "Hide or show a source: the eye icons in the left panel (world/depth, world/charuco, …); the "
                "depth camera's own points start hidden (world/depth/raw_points)."]

@@ -1,0 +1,82 @@
+{
+  "schema": "run/1",
+  "run_id": "20261201T210706Z-fivebar-touch-sim-seed504-bae1",
+  "name": "fivebar touch sim seed504",
+  "kind": "sim",
+  "deployment": "bam_fb_v2",
+  "robot": "bam_fb_v2",
+  "backend": "mujoco",
+  "started_utc": "2026-12-01T21:07:06.907Z",
+  "ended_utc": "2026-12-01T21:08:42.784Z",
+  "git": {
+    "repo": "bed_level_calibration_agent",
+    "sha": "709d3df91",
+    "dirty": true
+  },
+  "host": "bam-GPU",
+  "producer": "data_recorder 0.1",
+  "files": [
+    {
+      "path": "run.0001.mcap",
+      "bytes": 379148,
+      "format": "mcap",
+      "t_start": 1796159228.5301955,
+      "t_end": 1796159256.3301954,
+      "topics": {
+        "/events": 4,
+        "/touch/truth": 1391,
+        "/touch/joints/command": 1019,
+        "/touch/joints/measured": 1019,
+        "/touch/residual": 1019,
+        "/touch/force_normal": 1019
+      },
+      "events": {
+        "touch_start": 1,
+        "touch_approach": 1,
+        "touch_descend": 1,
+        "touch_tared": 1
+      }
+    },
+    {
+      "path": "run.0002.mcap",
+      "bytes": 4802,
+      "format": "mcap",
+      "t_start": 1796159285.0462368,
+      "t_end": 1796159322.778256,
+      "topics": {
+        "/events": 12
+      },
+      "events": {
+        "touch_trip": 3,
+        "touch_sample_done": 3,
+        "touch_descend": 2,
+        "touch_tared": 2,
+        "touch_touch_done": 1,
+        "touch_done": 1
+      }
+    },
+    {
+      "path": "events.jsonl",
+      "bytes": 5742,
+      "format": "jsonl"
+    }
+  ],
+  "bytes_total": 389692,
+  "keep": false,
+  "tags": {
+    "track": "bed_level_calibration",
+    "speed_mm_s": "2",
+    "stop_nm": "0.35",
+    "samples": "3"
+  },
+  "minor": 1,
+  "t0_epoch": 1796159226.9070914,
+  "clock": "epoch",
+  "fidelity": {
+    "tier": "full",
+    "rate_hz": null
+  },
+  "late_messages": 0,
+  "dropped_messages": 0,
+  "backpressure_s": 0.0
+}

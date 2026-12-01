@@ -107,11 +107,11 @@ def joint_bars(ev: ce.Evidence) -> str:
     rows = [r for r in t.raw["touches"] if "dq_vs_plane_rad" in r]
     if not rows:
         return ""
-    names = rows[0].get("joint_names", [f"j{i}" for i in range(len(rows[0]["q_contact_rad"]))])
+    names = rows[0].get("joint_names") or [f"j{i}" for i in range(len(rows[0]["dq_vs_plane_rad"]))]
     label = {"revolute_3": "J1", "revolute_6": "J2", "revolute_7": "C1", "revolute_11": "W1", "revolute_14": "W2",
              "revolute_17": "W3"}
     dq = np.array([r["dq_vs_plane_rad"] for r in rows]) * DEG
-    truth = np.array([r.get("sim_truth", {}).get("dq_vs_truth_rad", [np.nan] * len(names)) for r in rows]) * DEG
+    truth = np.array([ce._dq(r, "dq_vs_truth_rad") or [np.nan] * len(names) for r in rows]) * DEG
     m = max(float(np.nanmax(np.abs(dq))), float(np.nanmax(np.abs(truth))) if np.isfinite(truth).any() else 0, 1e-6)
     W, H, gw = 640, 170, 640 / len(names)
     out = [f'<svg viewBox="0 0 {W} {H + 30}" role="img" aria-label="joint residuals per touch">']
@@ -210,7 +210,7 @@ def render(ev: ce.Evidence) -> str:
 <div class="legend">{legend}</div>
 <div class="grid">{panels}</div>
 <h2>The raw evidence</h2><div class="raws">{raw_strip(ev)}</div>
-{f'<h2>Touch-off in joint space: each touch, each joint (contact joints minus the nominal joints for the fitted plane; brown = what the arm’s hidden joint-zero errors alone would read, sim)</h2><div class="bars">{bars}</div>' if bars else ''}
+{f'<h2>Touch-off in joint space: each touch, each joint (contact joints minus the nominal joints for the fitted plane; brown = contact joints minus the nominal joints for the true contact point, sim)</h2><div class="bars">{bars}</div>' if bars else ''}
 <details><summary>Where each expected accuracy comes from</summary><ul>{why}</ul></details>
 </main></body></html>"""
 

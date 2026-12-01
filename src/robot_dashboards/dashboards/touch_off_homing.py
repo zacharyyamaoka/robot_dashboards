@@ -24,8 +24,9 @@ Inputs per tick (robot_msgs):
 Views: the arm descending over the proposed touches (3D); the trip card; per-joint torque; the tared residuals against
 their thresholds with the trip marked; the normal force (and, in sim, the truth). Angles in degrees on screen.
 
-Sample: bam_fb_v2 on the sim2real full-arm MuJoCo contact twin, robot_skills' touch-off controller (bed level
-calibration agent tools/fivebar_touch_sim.py), four touches at 2 mm/s, trip at 0.4 N·m.
+Sample: the touch-driver lane's data_recorder runs (``ticks_from_runs``): bam_fb_v2 on the sim2real full-arm MuJoCo
+contact twin, robot_skills' touch-off controller (bed level calibration agent tools/fivebar_touch_sim.py), five touch
+points, three samples each, 2 mm/s, trip at 0.35 N·m; the arm drawn from its FK per tick (skeleton.json).
 """
 
 from __future__ import annotations
@@ -46,8 +47,9 @@ from robot_dashboards.core import Dashboard, RerunView, register
 from robot_dashboards.dashboards._perception_helpers import inner, state
 
 KEY = "touch_off_homing"
-ASSET = (Path(__file__).resolve().parents[1] / "assets" / "calibration_evidence" / "fivebar_cell_sim"
-         / "touch_off_traces.json")
+# the sample: the touch-driver lane's data_recorder runs (one per touch point) + the arm's body origins per tick
+ASSET = Path(__file__).resolve().parents[1] / "assets" / "calibration_evidence" / "fivebar_cell_sim" / "touch_runs"
+PHASE = {"descend": 0.0, "hold": 2.0}    # robot_skills touch_off's /touch/force_normal phase -> the card's states
 JOINT_LABEL = {"revolute_3": "J1", "revolute_6": "J2", "revolute_7": "C1", "revolute_11": "W1", "revolute_14": "W2",
                "revolute_17": "W3", "revolute_5": "claw"}
 JOINT_COLOUR = {"J1": (120, 120, 200), "J2": (90, 170, 240), "C1": (200, 120, 220), "W1": (120, 120, 120),
@@ -153,8 +155,9 @@ def _card(vals: dict[str, float], memo: dict[str, Any], touch: int) -> str:
         rows.append(f"| {_label(j)} | {d:+.2f} | {th:.2f} | {100 * abs(d) / th:.0f} % |")
     phase = int(vals.get("phase", 0))
     doing = {0: f"descending at {vals.get('speed_mm_s', float('nan')):.1f} mm/s", 1: "**TRIGGERED**",
-             2: "backing off", 3: "moving to the next touch"}[phase]
-    head = f"## Touch {touch + 1} of {n} · {doing}"
+             2: "holding, then backing off", 3: "moving to the next touch"}.get(phase, "")
+    sample = f" · sample {int(vals['sample']) + 1} of {int(vals['samples'])}" if vals.get("samples", 1) > 1 else ""
+    head = f"## Touch {touch + 1} of {n}{sample} · {doing}"
     lines = [head, "", f"travel **{vals.get('travel_mm', 0.0):.2f} mm** · force normal to the belt "
              f"**{vals.get('force_normal_n', 0.0):.2f} N**" + (f" (truth {vals['truth_force_n']:.2f} N, sim)"
                                                                if "truth_force_n" in vals else ""), "",
@@ -215,57 +218,126 @@ def blueprint() -> rrb.Blueprint:
     )  # fmt: skip
 
 
-def ticks_from_traces(data: dict[str, Any], gap_s: float = 1.0) -> list[tuple[float, dict[str, Any]]]:
-    """bam-touch-off-traces/0 (one run per touch) -> dashboard ticks, the touches back to back on one timeline."""
-    runs = data["runs"]
+def _run_rows(folder: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """One data_recorder run/1 folder of robot_skills' touch-off (data_recorder docs/RUN_FOLDER.md; the paths the
+    touch-driver lane logs: /touch/joints/measured, /touch/residual, /touch/force_normal, /touch/truth, events
+    touch_approach / touch_trip / ...) -> per-exchange rows on the run's own clock (s), and its events."""
+    from data_recorder.runs import read_messages  # noqa: PLC0415  (the Robot Dashboard's reader of run folders)
+
+    rows: dict[float, dict[str, Any]] = {}
+    truth: list[tuple[float, float, float]] = []
+    t0 = None
+    for topic, t, msg in read_messages(folder):
+        t0 = t if t0 is None else t0
+        if topic == "/touch/truth":
+            truth.append((t - t0, float(msg.get("belt_force_n", 0.0)), float(msg.get("belt_top_m", np.nan))))
+            continue
+        if topic.startswith("/touch/"):
+            rows.setdefault(round(t - t0, 4), {})[topic.rsplit("/", 1)[-1] if "joints" not in topic else topic.split("/")[-1]] = msg
+    events = []
+    for line in (folder / "events.jsonl").read_text().splitlines() if (folder / "events.jsonl").exists() else []:
+        e = json.loads(line)
+        fields = e.get("fields", {})
+        events.append({"name": e["name"], "t": float(fields.get("t_s", "nan")), "fields": fields})
+    out = []
+    tt = np.array([r[0] for r in truth]) if truth else np.zeros(0)
+    for t in sorted(rows):
+        r = rows[t]
+        if "measured" not in r or "residual" not in r or "force_normal" not in r:
+            continue
+        k = int(np.searchsorted(tt, t, side="right")) - 1 if len(tt) else -1
+        out.append({"t": t, **r, "truth_force_n": truth[k][1] if k >= 0 else None, "belt_top_m": truth[k][2] if k >= 0 else None})
+    return out, events
+
+
+def ticks_from_runs(folders: list[Path], skeleton: dict[str, Any] | None = None, gap_s: float = 1.0,
+                    rate_hz: float = 25.0) -> list[tuple[float, dict[str, Any]]]:
+    """Touch-off runs (data_recorder run/1 folders, in touch order) -> dashboard ticks, back to back on one timeline.
+    ``skeleton`` (bam-arm-skeleton/0: per run id, the arm's body origins per tick from the arm's FK) draws the arm;
+    without it the tool point alone is drawn. Every exchange with a trigger is kept; the rest thinned to ``rate_hz``."""
     head = Header(stamp=0.0, frame_id="world")
-    plan = PointCloud(points=np.array([r["start_xyz_m"] for r in runs], float), header=head)
-    ticks, t0 = [], 0.0
-    for i, r in enumerate(runs):
-        t = np.asarray(r["t_s"], float)
-        joints = r["joint_names"]
-        watch = r["watch"]
-        tip = np.asarray(r["xyz_m"], float)
-        start = np.asarray(r["start_xyz_m"], float)
-        belt_z = float(r["belt_top_m"])
-        for k in range(len(t)):
-            trip = r["trip_index"]
-            phase = 0.0 if trip is None or k < trip else (1.0 if k == trip else 2.0)
-            vals = {"touch": float(i), "touches": float(len(runs)), "speed_mm_s": r["speed_m_s"] * 1e3, "phase": phase,
-                    "travel_mm": float(r["s_m"][k]) * 1e3, "force_normal_n": float(r["force_n"][k]),
-                    "truth_force_n": float(r["truth_belt_force_n"][k]),
-                    "tripped": 1.0 if r["trip_index"] == k else 0.0}
-            if r["trip_index"] == k and r.get("error_mm") is not None:
-                vals["error_mm"] = float(r["error_mm"])
-            for j, d in zip(watch, r["delta_nm"][k]):
-                vals[f"delta.{j}"] = float(d)
-                vals[f"threshold.{j}"] = float(r["stop_nm"])
-            skel = np.vstack([np.asarray(r["skeleton_m"][k], float), tip[k]])
+    runs = [(_run_rows(Path(f)), Path(f).name) for f in folders]
+    starts = []
+    for (_, events), _ in runs:
+        e = next((e for e in events if e["name"] == "touch_approach"), None)
+        starts.append(json.loads(e["fields"]["start_xyz_m"]) if e else [np.nan, np.nan, np.nan])
+    plan = PointCloud(points=np.array(starts, float), header=head)
+    ticks, offset = [], 0.0
+    for i, ((rows, events), run_id) in enumerate(runs):
+        trips = [e for e in events if e["name"] == "touch_trip"]
+        trip_rows = {min(range(len(rows)), key=lambda k: abs(rows[k]["t"] - e["t"])): e for e in trips} if rows else {}
+        sk = (skeleton or {}).get("runs", {}).get(run_id)
+        sk_t = np.asarray(sk["t"], float) - (sk["t"][0] if sk else 0.0) if sk else None
+        last = -1e9
+        n_samples = sum(1 for e in events if e["name"] == "touch_descend")
+        for k, r in enumerate(rows):
+            if k not in trip_rows and r["t"] - last < 1.0 / rate_hz:
+                continue
+            last = r["t"]
+            res, fn, meas = r["residual"], r["force_normal"], r["measured"]
+            trip = trip_rows.get(k)
+            vals = {"touch": float(i), "touches": float(len(runs)), "speed_mm_s": 2.0, "sample": float(fn.get("sample", 0)),
+                    "samples": float(n_samples), "phase": 1.0 if trip else PHASE.get(fn.get("phase"), 0.0),
+                    "travel_mm": float(fn.get("s_m", 0.0)) * 1e3, "force_normal_n": float(fn.get("force_n", 0.0)),
+                    "tripped": 1.0 if trip else 0.0}
+            spd = next((e for e in events if e["name"] == "touch_descend"), None)
+            if spd:
+                vals["speed_mm_s"] = float(spd["fields"].get("speed_m_s", 0.002)) * 1e3
+            if r.get("truth_force_n") is not None:
+                vals["truth_force_n"] = r["truth_force_n"]
+            for j, d, th in zip(res["names"], res["delta_nm"], res["threshold_nm"]):
+                vals[f"delta.{j}"] = float(d) if res.get("tared", True) else 0.0
+                vals[f"threshold.{j}"] = float(th)
+            if trip:   # WHY the event's own numbers: the nearest exchange can already be the untared hold after the stop
+                for j, d in json.loads(trip["fields"].get("delta_nm", "{}")).items():
+                    vals[f"delta.{j}"] = float(d)
+                vals["force_normal_n"] = float(trip["fields"].get("force_n", vals["force_normal_n"]))
+                vals["travel_mm"] = float(trip["fields"].get("s_m", vals["travel_mm"] / 1e3)) * 1e3
+            if trip and r.get("belt_top_m") is not None and np.isfinite(r["belt_top_m"]):
+                # the trigger's travel read as the contact (the controller's own contact, the press-ramp intercept, is
+                # in touch_sample_done; the record carries it): how far the trigger instant sits from the true belt
+                vals["error_mm"] = ((starts[i][2] - float(trip["fields"].get("s_m", "nan"))) - r["belt_top_m"]) * 1e3
+            tool = np.array([starts[i][0], starts[i][1], float(fn.get("z_m", np.nan))])
+            if sk is not None:
+                j = int(np.clip(np.searchsorted(sk_t, r["t"]), 0, len(sk_t) - 1))
+                pts = np.vstack([np.asarray(sk["positions_m"][j], float), tool])
+            else:
+                pts = tool[None]
             inputs = {
-                "joint_state": JointState(name=list(joints), position=np.asarray(r["q_rad"][k], float),
-                                          velocity=np.zeros(len(joints)), effort=np.asarray(r["effort_nm"][k], float),
+                "joint_state": JointState(name=list(meas["names"]), position=np.asarray(meas["position"], float),
+                                          velocity=np.zeros(len(meas["names"])),
+                                          effort=np.asarray(meas.get("effort", [np.nan] * len(meas["names"])), float),
                                           header=head),
-                "signals": Metrics.from_mapping(vals, header=head, path="touch_off"),
-                "arm": PointCloud(points=skel, header=head),
+                "signals": Metrics.from_mapping(vals, header=head, path=f"touch_off/{run_id}"),
+                "arm": PointCloud(points=pts, header=head),
                 "plan": plan,
             }
-            if k == 0 and i == 0:
-                inputs["belt"] = Plane.from_point_normal((start[0], start[1], belt_z), (0.0, 0.0, 1.0))
-            ticks.append((round(t0 + float(t[k] - t[0]), 4), inputs))
-        # a gap tick: NaN breaks every plot line between one touch and the next (the move between them is not logged)
+            if not ticks and r.get("belt_top_m") is not None:
+                inputs["belt"] = Plane.from_point_normal((starts[i][0], starts[i][1], r["belt_top_m"]), (0.0, 0.0, 1.0))
+            ticks.append((round(offset + r["t"], 4), inputs))
+        end = offset + (rows[-1]["t"] if rows else 0.0)
+        names = list(rows[-1]["measured"]["names"]) if rows else []
+        watch = list(rows[-1]["residual"]["names"]) if rows else []
         nan = dict.fromkeys(("force_normal_n", "truth_force_n", *[f"delta.{j}" for j in watch]), float("nan"))
-        ticks.append((round(t0 + float(t[-1] - t[0]) + 0.04, 4), {
-            "joint_state": JointState(name=list(joints), position=np.full(len(joints), np.nan), velocity=np.zeros(len(joints)),
-                                      effort=np.full(len(joints), np.nan), header=head),
+        ticks.append((round(end + 0.04, 4), {   # a gap tick: NaN breaks every plot line between touches
+            "joint_state": JointState(name=names, position=np.full(len(names), np.nan), velocity=np.zeros(len(names)),
+                                      effort=np.full(len(names), np.nan), header=head),
             "signals": Metrics.from_mapping({**nan, "touch": float(i), "touches": float(len(runs)), "phase": 3.0},
                                             header=head, path="touch_off")}))
-        t0 += float(t[-1] - t[0]) + gap_s
+        offset = end + gap_s
     return ticks
+
+
+def load_runs(folder: Path) -> tuple[list[Path], dict[str, Any] | None]:
+    """A folder of run folders (+ optional skeleton.json), in name order."""
+    folders = sorted(p for p in Path(folder).iterdir() if (p / "run.json").exists())
+    sk = Path(folder) / "skeleton.json"
+    return folders, (json.loads(sk.read_text()) if sk.exists() else None)
 
 
 @functools.cache
 def _ticks() -> list[tuple[float, dict[str, Any]]]:
-    return ticks_from_traces(json.loads(ASSET.read_text()))
+    return ticks_from_runs(*load_runs(ASSET))
 
 
 def sample() -> list[tuple[float | None, dict[str, Any]]]:
@@ -305,11 +377,11 @@ def main(argv: list[str] | None = None) -> int:
     import robot_dashboards as dash
 
     ap = argparse.ArgumentParser(prog="touch_off_homing")
-    ap.add_argument("--traces", type=Path, default=ASSET, help="bam-touch-off-traces/0")
+    ap.add_argument("--runs", type=Path, default=ASSET, help="a folder of touch-off data_recorder runs (+ skeleton.json)")
     ap.add_argument("--save", type=Path)
     ap.add_argument("--web", action="store_true")
     a = ap.parse_args(argv)
-    ticks = ticks_from_traces(json.loads(a.traces.read_text()))
+    ticks = ticks_from_runs(*load_runs(a.runs))
     if a.save:
         print(dash.save(a.save, KEY, ticks=ticks))
         return 0

@@ -63,7 +63,7 @@ CHECK_Z, OUTLIER_Z = 2.0, 3.0   # |difference| / combined sigma: <= 2 agrees, 2-
 
 
 def _plain(dep: str) -> str:
-    return {"hand_eye": "hand-eye calibration", "arm_kinematics": "arm's kinematics", "board_print": "board's print",
+    return {"hand_eye": "hand-eye calibration", "arm_kinematics": "arm's kinematics", "board_print": "board's print", "board_view": "board's single-view pose fit",
             "depth_intrinsics": "depth intrinsics"}.get(dep, dep.replace("_", " "))
 
 
@@ -362,6 +362,17 @@ _META = ("ref_x", "ref_y", "ref_z", "travel_yaw_rad", "half_width_m", "rail_top_
          "belt_length_m")
 
 
+def tip_xyz(touch: dict[str, Any]) -> list[float]:
+    """A touch's nominal tip (m): bam-touch-record/1's serialised Point, or a plain [x, y, z]."""
+    t = touch.get("tip_nominal_xyz_m", touch.get("tip_nominal_m"))
+    return [t["x"], t["y"], t["z"]] if isinstance(t, dict) else list(t)
+
+
+def _dq(touch: dict[str, Any], key: str) -> list[float] | None:
+    """A per-joint residual (rad) on the touch, or (older records) under sim_truth."""
+    return touch.get(key, (touch.get("sim_truth") or {}).get(key))
+
+
 def to_messages(ev: Evidence) -> dict[str, Any]:
     """The evidence as robot_msgs messages: ``numbers`` (std.Metrics: every estimate and sigma, the CAD frame, the truth),
     the pictures (sensor.Image), the cameras (sensor.CameraInfo, geometry.TransformStamped) and the point sets
@@ -440,16 +451,12 @@ def to_messages(ev: Evidence) -> dict[str, Any]:
         rows = tch.raw["touches"]
         surf = {"belt": 0.0, "rail_left": 1.0, "rail_right": 2.0}
         chans = {"surface": np.array([surf.get(r["surface"], 3.0) for r in rows])}
-        nj = len(rows[0]["q_contact_rad"])
-        for key in ("dq_vs_plane_rad",):
-            if any(key in r for r in rows):
+        nj = len(rows[0].get("joint_names") or _dq(rows[0], "dq_vs_plane_rad") or [])
+        for key in ("dq_vs_plane_rad", "dq_vs_truth_rad"):
+            if nj and any(_dq(r, key) is not None for r in rows):
                 for j in range(nj):
-                    chans[f"{key}.{j}"] = np.array([r.get(key, [np.nan] * nj)[j] for r in rows])
-        if any("sim_truth" in r for r in rows):
-            for j in range(nj):
-                chans[f"dq_vs_truth_rad.{j}"] = np.array([r.get("sim_truth", {}).get("dq_vs_truth_rad", [np.nan] * nj)[j]
-                                                          for r in rows])
-        out["touches"] = PointCloud(points=np.array([r["tip_nominal_m"] for r in rows], float), channels=chans, header=head)
+                    chans[f"{key}.{j}"] = np.array([(_dq(r, key) or [np.nan] * nj)[j] for r in rows])
+        out["touches"] = PointCloud(points=np.array([tip_xyz(r) for r in rows], float), channels=chans, header=head)
     if ev.truth and ev.truth.get("arm_chart_grid_m"):
         out["arm_chart_truth"] = PointCloud(points=np.asarray(ev.truth["arm_chart_grid_m"], float), header=head)
     return {k: v for k, v in out.items() if v is not None}
