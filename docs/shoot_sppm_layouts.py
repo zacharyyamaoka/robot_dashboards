@@ -24,9 +24,12 @@ from robot_dashboards.layouts import sppm  # noqa: E402
 SHOOT = Path(os.environ.get("SHOOT_CJS", "/home/bam/robot_msg_viz/tools/shoot.cjs"))
 RERUN = Path(__file__).resolve().parents[1] / ".venv" / "bin" / "rerun"
 # per layout: (middle tab to open, its name) shot at a time inside the first failure clip when there is one
-TABS = {"sppm_kinematics": ((0, "joints"), (1, "failures")),
-        "sppm_physics": ((0, "planned-vs-executed"), (2, "target-vs-run"), (3, "contacts")),
-        "sppm_reality": ((0, "q-vs-command"), (2, "effort"), (3, "temperature"))}  # fmt: skip
+# (the failures tab is Recent failures · red beside Warnings · yellow; the lanes row names the run's G · Y · R + gate)
+FAILURES = sppm.FAILURES_TAB  # opened by name: its index moves with the tabs a run has
+TABS = {"sppm_kinematics": ((0, "joints"), (FAILURES, "failures")),
+        "sppm_physics": ((0, "planned-vs-executed"), (2, "target-vs-run"), (3, "contacts"), (FAILURES, "failures")),
+        "sppm_reality": ((0, "q-vs-command"), (2, "effort"), (3, "temperature"), (FAILURES, "failures"))}  # fmt: skip
+ONLY = set(filter(None, os.environ.get("SHOOT_ONLY", "").split(",")))  # e.g. "failures": shoot only those tabs
 
 
 def main(out: Path, folders: list[Path]) -> int:
@@ -39,6 +42,8 @@ def main(out: Path, folders: list[Path]) -> int:
         lines = sppm.failure_lines(run)
         at = lines[0][0] + sppm.PAD_S + 0.5 if lines else (run.state.t[len(run.state.t) // 3] if run.state else 0.0)
         for tab, name in TABS[key]:
+            if ONLY and name not in ONLY:
+                continue
             rrd = out / "rrd" / f"{run.tags.get('robot_rung', 'R')}-{run.backend}-{key}-{name}.rrd"
             notes = sppm.save(rrd, [entry], key, tab=tab)
             print(rrd.name, notes, f"{rrd.stat().st_size / 1e6:.1f} MB")

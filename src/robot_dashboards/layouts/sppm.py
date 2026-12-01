@@ -20,15 +20,25 @@ The three layouts (Zach, Daily Note 2026-12-01, "SPPM (Single Arm)": "an SPPM vi
 - **SPPM Reality** (`sppm_reality`, back end `real`): the cameras, the twin overlay (the commanded arm drawn over the
   measured one; an attached `*overlay*.mp4` beside the cameras when the run has one), effort / temperature, the picks.
 
-Each has a **Recent failures** tab: one clickable line per failed pick, decline error and rejected collision, logged at
-the start of its 2 s padded clip, so a click on the line moves the time cursor to the clip. `save_failures` is the
+Every pick speaks the soft model's three tiers (contract `sppm-run/1.1` §6, bam_pick_ladder `soft`): **green** clean,
+**yellow** succeeded with warnings or a miss named ahead of time, **red** an error. The pick lane is coloured by tier,
+the lanes row and the Run page head with the run's `G · Y · R` counts and its gate (no red), and the tier is the span's
+own (1.1) or, on an old `sppm-run/1` run, the contract's `pick_tier` (bam_pick_ladder.soft); never a table here, and a
+pick neither can classify is `unscored` (grey), never a default colour. WHY (Zach, 2026-12-01, /rate bad): "please make
+sure all rung matrices for the SPPM gates then show as not just pass fail but the 3 tier system which better kinda
+captures the complexity of grasping"; "nudget neighbour gives you a warning ... to pass we just want no red."
+
+Each has a **Recent failures** tab: one clickable line per red pick (and failed pick soft cannot score), and rejected
+collision, logged at the start of its 2 s padded clip, so a click on the line moves the time cursor to the clip; beside
+it **Warnings**, one line per yellow pick with its warning ids, never mixed into the failures. `save_failures` is the
 same loop across many runs (the failures report's loop, which Zach found "very helpful", 2026-11-11): the clips from
 `data_recorder.runs.query("pick", where={"outcome": "fail"}, pad_s=2)` and `runs.events("collision")`, back to back.
 
 Names come from the frozen run contract (/home/bam/sppm_agent/specs/sppm-run-contract.md): back ends `kin | mujoco |
 real`, events `pick / stage / collision / decline` and their fields, topics `/servo/state`, `/servo/command`,
-`/plan/servo_command_trajectory`, `/world/object`. Read as data; this package never imports the contract module (it is
-a box's tool, not a package), and the tests check these names against it.
+`/plan/servo_command_trajectory`, `/world/object`. Read as data; the tests check these names against the contract
+module. It is a box's tool, not a package: only an untiered pick's tier is asked of it, loaded lazily from its file
+(`$SPPM_CONTRACT`, else ~/sppm_agent/tools/sppm_run_contract.py); absent, such a pick is `unscored`.
 
 Entity layout (all under `/sppm` except the 3D arms, which robot_msgs mounts on `/world/<name>/robot`):
 `/sppm/joints/<joint>/{plan,command,measured}`, `/sppm/tracking_error/<joint>`, `/sppm/effort/<joint>`,
@@ -39,8 +49,12 @@ on screen (Zach's rule), prismatic joints in mm; the run folder stays SI.
 
 from __future__ import annotations
 
+import functools
+import importlib.util
 import json
+import os
 import re
+import sys
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -49,7 +63,8 @@ from typing import Any
 
 import numpy as np
 
-CONTRACT = "sppm-run/1"
+CONTRACT = "sppm-run/1.1"
+CONTRACTS = ("sppm-run/1", "sppm-run/1.1")  # 1.1 only adds the pick's tier + warnings: both read here
 BACKENDS = ("kin", "mujoco", "real")
 KEYS = {"kin": "sppm_kinematics", "mujoco": "sppm_physics", "real": "sppm_reality"}
 LABELS = {"sppm_kinematics": "SPPM Kinematics", "sppm_physics": "SPPM Physics", "sppm_reality": "SPPM Reality"}
@@ -68,6 +83,12 @@ COLOURS = {"measured": (235, 235, 240), "command": (255, 220, 120), "plan": (70,
 # the executed and measured lines (traj_compare's rule for its target)
 ENTITY = {"plan": "0_plan", "command": "command", "measured": "measured"}
 OUTCOME_LEVEL = {"success": "INFO", "declined": "INFO", "fail": "ERROR", "decline_error": "WARN"}
+TIERS = ("green", "yellow", "red")
+UNSCORED = "unscored"
+TIER_LEVEL = {"green": "INFO", "yellow": "WARN", "red": "ERROR", UNSCORED: "WARN"}
+LADDER_WORLD = {"kin": "kinematic", "mujoco": "mujoco", "real": "real"}  # bam_pick_ladder names.WORLDS keys
+CONTRACT_ENV = "SPPM_CONTRACT"  # the contract module's path, when not /home/bam/sppm_agent's
+CONTRACT_PATH = Path.home() / "sppm_agent" / "tools" / "sppm_run_contract.py"
 
 
 # ── reading one run folder ─────────────────────────────────────────────────────────────────────────────────────
@@ -202,14 +223,121 @@ def events_named(run: Run, name: str) -> list[dict[str, Any]]:
     return [e for e in run.events if e["name"] == name]
 
 
+# ── tiers: green / yellow / red (sppm-run/1.1 §6) ────────────────────────────────────────────────────────────
+
+
+@functools.lru_cache(maxsize=1)
+def _contract() -> Any | None:
+    """The SPPM run contract module (stdlib; it imports bam_pick_ladder lazily), or None when it is not on this
+    machine. WHY load it rather than copy its rule: the tier is bam_pick_ladder.soft's alone; a second classifier here
+    would drift from the gate the ladder scores."""
+    path = Path(os.environ.get(CONTRACT_ENV) or CONTRACT_PATH)
+    if not path.is_file():
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("sppm_run_contract", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules.setdefault("sppm_run_contract", module)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+def world_of(run: Run) -> str:
+    return str(run.tags.get("world") or LADDER_WORLD.get(run.backend, run.backend))
+
+
+def _tier(fields: dict[str, Any], world: str) -> tuple[str, str]:
+    if fields.get("tier") in TIERS:
+        return str(fields["tier"]), str(fields.get("warnings") or "")
+    contract = _contract()
+    if contract is None:
+        return UNSCORED, ""
+    try:
+        tier, warnings = contract.pick_tier(dict(fields), world)
+    except Exception:  # no ladder here, or a world soft does not know: said as unscored, never guessed
+        return UNSCORED, ""
+    return (tier, warnings) if tier in TIERS else (UNSCORED, "")
+
+
+def tier_of(run: Run, fields: dict[str, Any]) -> tuple[str, str]:
+    """(tier, warnings) of one pick span: its own on an sppm-run/1.1 run, else bam_pick_ladder.soft's via the contract
+    (`pick_tier`), else ("unscored", "")."""
+    return _tier(fields, world_of(run))
+
+
+def tier_counts(run: Run) -> dict[str, int]:
+    counts = {tier: 0 for tier in (*TIERS, UNSCORED)}
+    for e in events_named(run, "pick"):
+        counts[tier_of(run, e["fields"])[0]] += 1
+    return counts
+
+
+def run_gate(run: Run) -> dict[str, Any]:
+    """The contract's tiered gate over the run's picks ({green, yellow, red, unscored, n, lb, bar, passes}); without the
+    contract or its ladder, the counts with lb / bar / passes None (the Wilson rule is the ladder's, not ours)."""
+    picks = [e["fields"] for e in events_named(run, "pick")]
+    contract = _contract()
+    if contract is not None and picks:
+        try:
+            world = world_of(run)
+            # WHY tier each span first: gate() reads a 1.1 span's own tier, an old one through soft, exactly as here
+            return contract.gate([{**f, "tier": t} if t in TIERS else dict(f)
+                                  for f, (t, _) in ((f, _tier(f, world)) for f in picks)], world)  # fmt: skip
+        except Exception:
+            pass
+    counts = tier_counts(run)
+    return {**counts, "n": sum(counts.values()), "lb": None, "bar": None, "passes": None}
+
+
+def tier_line(run: Run) -> str:
+    """The run's one-line tier header: `G 3 · Y 1 · R 0 · no red ✓ · Wilson lb 0.61 / 0.95 (n 4) · gate ✗`."""
+    gate = run_gate(run)
+    no_red = gate["red"] == 0 and gate["unscored"] == 0
+    parts = [f"G {gate['green']} · Y {gate['yellow']} · R {gate['red']}"]
+    if gate["unscored"]:
+        parts.append(f"unscored {gate['unscored']}")
+    parts.append(f"no red {'✓' if no_red else '✗'}")
+    if gate.get("lb") is not None:
+        parts.append(f"Wilson lb {gate['lb']:.2f} / {gate['bar']:.2f} (n {gate['n']})")
+        parts.append(f"gate {'✓' if gate['passes'] else '✗'}")
+    return " · ".join(parts)
+
+
+def _pick_text(f: dict[str, Any], tier: str, warnings: str, hits: Sequence[str] = ()) -> str:
+    why = f.get("failure_code") or f.get("decline_reason") or ""
+    return (f"{tier.upper()} · case {f.get('case')} · {f.get('outcome')}"
+            f"{' · warnings ' + warnings.replace(',', ', ') if warnings else ''}"
+            f" · {f.get('stage_failed', '-')} · {f.get('failure_mode', '-')}"
+            f"{' · ' + why if why else ''}{' · hit ' + ', '.join(hits) if hits else ''} · {f.get('object', '')}")
+
+
+def warning_lines(run: Run, pad_s: float = PAD_S) -> list[tuple[float, str, str]]:
+    """(clip start, level, text) per yellow pick, its warning ids named. What the Warnings view lists, never mixed into
+    Recent failures: yellow passes the gate (Zach: "to pass we just want no red"), it is shown, never hidden."""
+    lines = []
+    for pick in events_named(run, "pick"):
+        f = pick["fields"]
+        tier, warnings = tier_of(run, f)
+        if tier == "yellow":
+            text = _pick_text(f, tier, warnings) + f"  [clip {pick['start'] - pad_s:.1f}–{pick['end'] + pad_s:.1f} s]"
+            lines.append((max(0.0, pick["start"] - pad_s), TIER_LEVEL[tier], text))
+    return sorted(lines)
+
+
 def failure_lines(run: Run, pad_s: float = PAD_S) -> list[tuple[float, str, str]]:
-    """(clip start, level, text) per failed pick and decline error, and per rejected collision outside one (a collision
-    inside a failed pick is folded into its line: the cause, one clip not two). What Recent failures lists."""
+    """(clip start, level, text) per red pick (and per unsuccessful pick soft cannot score: it blocks "no red" too), and
+    per rejected collision outside one (a collision inside a failed pick is folded into its line: the cause, one clip
+    not two). What Recent failures lists; yellows are warning_lines'."""
     rejected = [e for e in events_named(run, "collision") if e["fields"].get("accepted") in (False, "False")]
-    failed = [e for e in events_named(run, "pick") if e["fields"].get("outcome") in FAILED_OUTCOMES]
+    tiered = [(e, *tier_of(run, e["fields"])) for e in events_named(run, "pick")]
+    failed = [(e, tier, warnings) for e, tier, warnings in tiered
+              if tier == "red" or (tier == UNSCORED and e["fields"].get("outcome") != "success")]  # fmt: skip
     folded: set[int] = set()
     lines = []
-    for pick in failed:
+    # WHY a yellow pick's collision is not folded here: its hit stays its own line, the pick's line is a warning
+    for pick, tier, warnings in failed:
         f = pick["fields"]
         hits = []
         for k, hit in enumerate(rejected):
@@ -218,11 +346,10 @@ def failure_lines(run: Run, pad_s: float = PAD_S) -> list[tuple[float, str, str]
                 name = f"{hit['fields'].get('link_a')} ↔ {hit['fields'].get('link_b')}"
                 if name not in hits:
                     hits.append(name)
-        why = f.get("failure_code") or f.get("decline_reason") or ""
-        text = (f"case {f.get('case')} · {f.get('outcome')} · {f.get('stage_failed', '-')} · {f.get('failure_mode', '-')}"
-                f"{' · ' + why if why else ''}{' · hit ' + ', '.join(hits) if hits else ''} · {f.get('object', '')}"
-                f"  [clip {pick['start'] - pad_s:.1f}–{pick['end'] + pad_s:.1f} s]")
-        lines.append((max(0.0, pick["start"] - pad_s), OUTCOME_LEVEL[f["outcome"]], text))
+        text = _pick_text(f, tier, warnings, hits) + f"  [clip {pick['start'] - pad_s:.1f}–{pick['end'] + pad_s:.1f} s]"
+        # an unscored pick keeps its outcome's level (a fail is still an ERROR line); it just gets no tier colour
+        level = "ERROR" if tier == "red" else OUTCOME_LEVEL.get(str(f.get("outcome")), "WARN")
+        lines.append((max(0.0, pick["start"] - pad_s), level, text))
     for k, hit in enumerate(rejected):
         if k in folded:
             continue
@@ -242,8 +369,11 @@ def summary_markdown(run: Run) -> str:
     tag = run.tags
     rows = "\n".join(f"- {k}: **{counts.get(k, 0)}**" for k in ("success", "fail", "declined", "decline_error"))
     contract = tag.get("contract", "?")
-    warn = "" if contract == CONTRACT else f"\n\n**Not an `{CONTRACT}` run** (contract tag: `{contract}`): names may not match.\n"
-    return (f"# {run.name}\n\n- cell: **{tag.get('cell', '?')}**\n- back end: **{run.backend}** · seed {tag.get('seed', '?')}"
+    warn = "" if contract in CONTRACTS else f"\n\n**Not an `{CONTRACT}` run** (contract tag: `{contract}`): names may not match.\n"
+    derived = "" if contract == CONTRACT else " (tiers from bam_pick_ladder.soft via the contract: an `sppm-run/1` run)"
+    return (f"# {run.name}\n\n**{tier_line(run)}**{derived}\n\n"
+            "green = clean · yellow = succeeded with warnings, or a named miss · red = an error. Gate: no red.\n\n"
+            f"- cell: **{tag.get('cell', '?')}**\n- back end: **{run.backend}** · seed {tag.get('seed', '?')}"
             f" · planner {tag.get('planner', '?')} · grasp source {tag.get('grasp_source', '?')}\n"
             f"- picks: **{len(picks)}** · rejected collisions: **{rejected}**\n\n{rows}\n\n"
             "SPPM is scored only by the ruler (bam_pick_ladder → bam_trajgen_bench `sppm-3`); this page counts outcomes,"
@@ -369,7 +499,7 @@ def log_lanes(rec: Any, run: Run, offset: float = 0.0, colours: bool = True) -> 
             rec.log(f"{ROOT}/lanes/stage", rr.StateChange(state=str(f.get("stage"))))
         elif name == "pick":
             at(e["start"])
-            rec.log(f"{ROOT}/lanes/pick", rr.StateChange(state=f"case {f.get('case')} · {f.get('outcome')}"))
+            rec.log(f"{ROOT}/lanes/pick", rr.StateChange(state=pick_state(run, f)))
             at(e["end"])
             rec.log(f"{ROOT}/lanes/pick", rr.StateChange(state="between picks"))
         elif name == "collision":
@@ -382,7 +512,7 @@ def log_lanes(rec: Any, run: Run, offset: float = 0.0, colours: bool = True) -> 
             rec.log(f"{ROOT}/lanes/collision", rr.StateChange(state="no contact"))
         level = "INFO"
         if name == "pick":
-            level = OUTCOME_LEVEL.get(str(f.get("outcome")), "INFO")
+            level = TIER_LEVEL[tier_of(run, f)[0]]
         elif name == "collision" and f.get("accepted") in (False, "False"):
             level = "WARN"
         text = f"{name} · " + " · ".join(f"{k}={v}" for k, v in f.items())
@@ -398,19 +528,29 @@ def log_lanes(rec: Any, run: Run, offset: float = 0.0, colours: bool = True) -> 
 
 
 QUIET, GOOD, WARN, BAD = (90, 90, 96), (70, 150, 90), (230, 160, 40), (220, 60, 60)
+TIER_COLOURS = {"green": GOOD, "yellow": WARN, "red": BAD, UNSCORED: QUIET}
+FAILURES_TAB = "Recent failures · red, then warnings · yellow"  # its name, also `tab=` to open it
+
+
+def pick_state(run: Run, fields: dict[str, Any]) -> str:
+    """The pick lane's state for one pick: `case 3 · fail · red` (the outcome kept, the tier beside it)."""
+    return f"case {fields.get('case')} · {fields.get('outcome')} · {tier_of(run, fields)[0]}"
+
+
+def pick_lane_colours(run: Run) -> dict[str, tuple[int, int, int]]:
+    """{pick lane state: colour}, coloured by tier (green / amber / red / grey unscored)."""
+    return {pick_state(run, e["fields"]): TIER_COLOURS[tier_of(run, e["fields"])[0]] for e in events_named(run, "pick")}
 
 
 def lane_colours(rec: Any, run: Run) -> None:
     """Fixed colours for the pick and collision lanes. WHY (Zach's calm-UI rule): amber and red only for problems, so
-    "no contact" and a success are never the red or amber that Rerun's automatic palette may give them."""
+    "no contact" and a success are never the red or amber that Rerun's automatic palette may give them. The pick lane
+    is coloured by tier, not outcome (Zach 2026-12-01: "not just pass fail but the 3 tier system")."""
     import rerun as rr
 
-    picks = {f"case {e['fields'].get('case')} · {e['fields'].get('outcome')}": e["fields"].get("outcome")
-             for e in events_named(run, "pick")}  # fmt: skip
-    pick_colour = {"success": GOOD, "declined": QUIET, "decline_error": WARN, "fail": BAD}
-    values = ["between picks", *picks]
-    colours = [QUIET, *(pick_colour.get(str(outcome), QUIET) for outcome in picks.values())]
-    rec.log(f"{ROOT}/lanes/pick", rr.StateConfiguration(values=values, colors=colours), static=True)
+    picks = pick_lane_colours(run)
+    rec.log(f"{ROOT}/lanes/pick", rr.StateConfiguration(values=["between picks", *picks],
+                                                        colors=[QUIET, *picks.values()]), static=True)  # fmt: skip
     hits = {}
     for e in events_named(run, "collision"):
         ok = e["fields"].get("accepted") in (True, "True")
@@ -430,7 +570,14 @@ def log_failures(rec: Any, run: Run, offset: float = 0.0, prefix: str = "") -> i
         rec.log(f"{ROOT}/failures", rr.TextLog(prefix + text, level=level))
     if not lines:
         rec.set_time(TIMELINE, duration=offset)
-        rec.log(f"{ROOT}/failures", rr.TextLog(prefix + "no failed picks, decline errors or rejected collisions", level="INFO"))
+        rec.log(f"{ROOT}/failures", rr.TextLog(prefix + "no red picks or rejected collisions", level="INFO"))
+    yellows = warning_lines(run)
+    for t, level, text in yellows:
+        rec.set_time(TIMELINE, duration=offset + t)
+        rec.log(f"{ROOT}/warnings", rr.TextLog(prefix + text, level=level))
+    if not yellows:
+        rec.set_time(TIMELINE, duration=offset)
+        rec.log(f"{ROOT}/warnings", rr.TextLog(prefix + "no yellow picks", level="INFO"))
     return len(lines)
 
 
@@ -500,11 +647,14 @@ def _joint_grid(joints: Sequence[str], linear: set[str], title: str) -> Any:
     return rrb.Grid(*views, name=title)
 
 
-def _lanes_row() -> Any:
+def _lanes_row(tiers: str = "") -> Any:
     import rerun.blueprint as rrb
 
+    # WHY the tier counts in the lane's name: the one line every SPPM layout always shows, so G · Y · R and the gate
+    # are read without opening a tab
+    name = f"stage · pick ({tiers}) · collision" if tiers else "stage · pick · collision"
     return rrb.Horizontal(
-        rrb.StateTimelineView(origin=f"{ROOT}/lanes", name="stage · pick · collision"),
+        rrb.StateTimelineView(origin=f"{ROOT}/lanes", name=name),
         rrb.TextLogView(origin=f"{ROOT}/events", name="events"),
         column_shares=[3, 2],
     )
@@ -519,10 +669,13 @@ def _scene(name: str, arms: Sequence[str]) -> Any:
 
 def blueprint(key: str, run: Run, joints: Sequence[str], linear: set[str], *, has_3d: bool, videos: Sequence[str] = (),
               target_vs_run: Any = None, has_effort: bool = False, has_temperature: bool = False,
-              tab: int | None = None) -> Any:
+              tab: int | str | None = None) -> Any:
     import rerun.blueprint as rrb
 
-    failures = rrb.TextLogView(origin=f"{ROOT}/failures", name="Recent failures (click one: the cursor lands on its clip)")
+    failures = rrb.Horizontal(
+        rrb.TextLogView(origin=f"{ROOT}/failures", name="Recent failures · red (click one: the cursor lands on its clip)"),
+        rrb.TextLogView(origin=f"{ROOT}/warnings", name="Warnings · yellow (passes the gate; click one for its clip)"),
+        column_shares=[1, 1], name=FAILURES_TAB)  # fmt: skip
     summary = rrb.TextDocumentView(origin=f"{ROOT}/summary", name="Run")
     error = rrb.TimeSeriesView(origin=f"{ROOT}/tracking_error", name="tracking error (command − measured) [° / mm]")
     video_views = [rrb.Spatial2DView(origin=v, name=v.rsplit("/", 1)[-1].replace("_", " ")) for v in videos]
@@ -556,7 +709,10 @@ def blueprint(key: str, run: Run, joints: Sequence[str], linear: set[str], *, ha
         tabs += [failures, summary]
     else:
         raise KeyError(f"no SPPM layout {key!r}; known: {list(LABELS)}")
-    return rrb.Blueprint(rrb.Vertical(top, rrb.Tabs(*tabs, active_tab=tab), _lanes_row(), row_shares=[5, 4, 2],
+    if isinstance(tab, str):  # WHY by index: Rerun resolves an active tab's name only for views, not containers
+        names = [str(getattr(t, "name", "") or "") for t in tabs]
+        tab = names.index(tab) if tab in names else None
+    return rrb.Blueprint(rrb.Vertical(top, rrb.Tabs(*tabs, active_tab=tab), _lanes_row(tier_line(run)), row_shares=[5, 4, 2],
                                       name=LABELS[key]),
                          collapse_panels=True)
 
@@ -571,14 +727,14 @@ def key_for(backend: str) -> str:
 
 
 def save(out: str | Path, entries: Sequence[Any], key: str | None = None, *, target_vs_run: bool = True,
-         tab: int | None = None) -> list[str]:
+         tab: int | str | None = None) -> list[str]:
     """One run's SPPM layout as an .rrd (blueprint inside). `key` None: the layout of the run's back end; `tab` the
     middle tab open at start (0 = the joints). Notes back."""
     return write(out, entries, key, target_vs_run=target_vs_run, tab=tab)[0]
 
 
 def write(out: str | Path, entries: Sequence[Any], key: str | None = None, *, target_vs_run: bool = True,
-          tab: int | None = None) -> tuple[list[str], Any]:
+          tab: int | str | None = None) -> tuple[list[str], Any]:
     """`save`, also returning the blueprint it sent (the tests check every view of it against the file)."""
     import rerun as rr
 
@@ -616,7 +772,7 @@ def write(out: str | Path, entries: Sequence[Any], key: str | None = None, *, ta
         notes.append("no 3D arm: the run attaches no URDF")
     if key == "sppm_reality" and not videos:
         notes.append("no camera video attached to this run (attachments/*.mp4)")
-    if run.tags.get("contract") != CONTRACT:
+    if run.tags.get("contract") not in CONTRACTS:
         notes.append(f"not an {CONTRACT} run (contract tag {run.tags.get('contract')!r})")
     effort = run.state is not None and run.state.effort is not None
     temperature = run.state is not None and run.state.temperature is not None
@@ -644,44 +800,57 @@ class Failure:
     fields: dict[str, Any]
     collisions: tuple[str, ...] = ()  # the rejected collisions inside a failed pick, folded into its clip
     run_name: str = ""
+    tier: str = "red"  # red | yellow | unscored (an unsuccessful pick soft cannot score); a collision clip is with reds
+    warnings: str = ""
 
     def title(self) -> str:
         f = self.fields
         if self.kind == "pick":
-            why = f.get("failure_code") or f.get("decline_reason") or ""
-            hits = f" · hit {', '.join(self.collisions)}" if self.collisions else ""
-            return (f"case {f.get('case')} · {f.get('outcome')} · {f.get('stage_failed', '-')} · "
-                    f"{f.get('failure_mode', '-')}{' · ' + why if why else ''}{hits}")
+            return _pick_text(f, self.tier, self.warnings, self.collisions).removesuffix(f" · {f.get('object', '')}")
         return f"case {f.get('case')} · collision {f.get('link_a')} ↔ {f.get('link_b')} · {f.get('stage', '-')}"
 
 
 def recent_failures(runs: Any = None, limit: int | None = 50, pad_s: float = PAD_S) -> list[Failure]:
-    """The failure clips of `runs` (paths/ids, None = data_recorder's catalog), newest first: every pick with outcome
-    fail or decline_error (runs.query("pick", where=..., pad_s=2)) and every rejected collision (runs.events)."""
+    """The failure clips of `runs` (paths/ids, None = data_recorder's catalog): first the reds, newest first — every
+    pick with outcome fail or decline_error (runs.query("pick", where=..., pad_s=2)) that is red (or that soft cannot
+    score) and every rejected collision (runs.events) — then the yellow picks as warnings, newest first, never mixed."""
     from data_recorder import runs as recorder
 
     import dataclasses
 
     picks: list[Failure] = []
-    names: dict[Path, str] = {}
+    names: dict[Path, tuple[str, str]] = {}
 
     def name_of(path: Path) -> str:
+        return run_of(path)[0]
+
+    def run_of(path: Path) -> tuple[str, str]:
         if path not in names:
-            tags = recorder.Entry.load(path).manifest.get("tags") or {}
-            names[path] = f"{tags.get('cell', path.name)} · {tags.get('world', '?')} · seed {tags.get('seed', '?')}"
+            manifest = recorder.Entry.load(path).manifest
+            tags = manifest.get("tags") or {}
+            world = str(tags.get("world") or LADDER_WORLD.get(str(manifest.get("backend")), "?"))
+            names[path] = (f"{tags.get('cell', path.name)} · {tags.get('world', '?')} · seed {tags.get('seed', '?')}",
+                           world)  # fmt: skip
         return names[path]
 
     for outcome in FAILED_OUTCOMES:
         # WHY topics=/events: the clip's span is what is wanted here; its joints are read once per run by save_failures
         for clip in recorder.query("pick", where={"outcome": outcome}, pad_s=pad_s, topics=["/events"], runs=runs):
             e = clip.event
+            tier, warnings = _tier(dict(e.fields), run_of(e.path)[1])
             picks.append(Failure("pick", e.run_id, e.path, clip.start, clip.end, e.start, dict(e.fields),
-                                 run_name=name_of(e.path)))  # fmt: skip
-    found = list(picks)
+                                 run_name=name_of(e.path), tier=tier, warnings=warnings))  # fmt: skip
+    # the picks that did not fail but are yellow (a knocked neighbour, a named miss): warnings, from the same events
+    for e in recorder.events("pick", where={"outcome": lambda v: v not in FAILED_OUTCOMES}, runs=runs):
+        tier, warnings = _tier(dict(e.fields), run_of(e.path)[1])
+        if tier == "yellow" or (tier == UNSCORED and e.fields.get("outcome") != "success"):
+            picks.append(Failure("pick", e.run_id, e.path, e.start - pad_s, e.end + pad_s, e.start, dict(e.fields),
+                                 run_name=name_of(e.path), tier=tier, warnings=warnings))  # fmt: skip
+    found = [p for p in picks if p.tier != "green"]
     for e in recorder.events("collision", where={"accepted": lambda v: v in (False, "False")}, runs=runs):
         hit = f"{e.fields.get('link_a')} ↔ {e.fields.get('link_b')}"
         # WHY fold: a rejected collision inside a failed pick of the same case is that pick's cause, one clip not two
-        owner = next((k for k, p in enumerate(found) if p.kind == "pick" and p.path == e.path
+        owner = next((k for k, p in enumerate(found) if p.kind == "pick" and p.tier != "yellow" and p.path == e.path
                       and p.fields.get("case") == e.fields.get("case") and p.start <= e.start <= p.end), None)  # fmt: skip
         if owner is not None:
             if hit not in found[owner].collisions:
@@ -689,7 +858,10 @@ def recent_failures(runs: Any = None, limit: int | None = 50, pad_s: float = PAD
             continue
         found.append(Failure("collision", e.run_id, e.path, e.start - pad_s, e.end + pad_s, e.start, dict(e.fields),
                              run_name=name_of(e.path)))  # fmt: skip
-    found.sort(key=lambda f: f.event_start, reverse=True)
+    reds = sorted((f for f in found if f.tier != "yellow"), key=lambda f: f.event_start, reverse=True)
+    yellows = sorted((f for f in found if f.tier == "yellow"), key=lambda f: f.event_start, reverse=True)
+    # WHY reds first: the gate is "no red" (Zach 2026-12-01), so the clips that fail it lead; a limit cuts yellows first
+    found = reds + yellows
     return found[:limit] if limit else found
 
 
@@ -711,7 +883,7 @@ def save_failures(out: str | Path, runs: Any = None, limit: int | None = 50, pad
     joints_seen: list[str] = []
     clip_events: list[dict[str, Any]] = []
     offset = 0.0
-    rows = ["| # | at [s] | failure | run |", "|---|---|---|---|"]
+    rows = ["| # | at [s] | tier | clip | run |", "|---|---|---|---|---|"]
     for n, failure in enumerate(failures, start=1):
         if failure.path not in cache:
             cache[failure.path] = read(recorder.Entry.load(failure.path))
@@ -735,9 +907,12 @@ def save_failures(out: str | Path, runs: Any = None, limit: int | None = 50, pad
         log_lanes(rec, clip, offset, colours=False)
         clip_events.extend(clip.events)
         rec.set_time(TIMELINE, duration=offset)
-        level = "WARN" if failure.kind == "collision" or failure.fields.get("outcome") == "decline_error" else "ERROR"
-        rec.log(f"{ROOT}/failures", rr.TextLog(f"#{n} · {failure.title()} · {failure.run_name}", level=level))
-        rows.append(f"| {n} | {offset:.1f} | {failure.title()} | {failure.run_name} |")
+        if failure.tier == "yellow":
+            rec.log(f"{ROOT}/warnings", rr.TextLog(f"#{n} · {failure.title()} · {failure.run_name}", level="WARN"))
+        else:
+            level = "WARN" if failure.kind == "collision" or failure.tier == UNSCORED else "ERROR"
+            rec.log(f"{ROOT}/failures", rr.TextLog(f"#{n} · {failure.title()} · {failure.run_name}", level=level))
+        rows.append(f"| {n} | {offset:.1f} | {failure.tier} | {failure.title()} | {failure.run_name} |")
         offset += (hi - lo) + GAP_S
     lane_colours(rec, Run("", "", "", Path("."), {}, None, None, None, None, events=clip_events))
     for label, colour in COLOURS.items():
@@ -746,13 +921,17 @@ def save_failures(out: str | Path, runs: Any = None, limit: int | None = 50, pad
                 rec.log(f"{ROOT}/joints/{_part(joint)}/{ENTITY[label]}", rr.SeriesLines(
                     names=label, colors=[colour], widths=[4.0 if label == "plan" else 1.5]), static=True)  # fmt: skip
     rec.log(f"{ROOT}/summary", rr.TextDocument(
-        f"# Recent failures\n\n{len(failures)} clips (±{pad_s:g} s), oldest first, back to back on one timeline. "
+        f"# Recent failures\n\n**red {sum(f.kind == 'pick' and f.tier == 'red' for f in failures)} · unscored "
+        f"{sum(f.tier == UNSCORED for f in failures)} · rejected collisions {sum(f.kind == 'collision' for f in failures)}"
+        f" · yellow {sum(f.tier == 'yellow' for f in failures)}** (yellow passes the gate: no red)\n\n{len(failures)} clips (±{pad_s:g} s), oldest first, back to back on one timeline. "
         "Click a line in *Recent failures* to land on its clip.\n\n" + "\n".join(rows),
         media_type=rr.MediaType.MARKDOWN), static=True)  # fmt: skip
     views = [rrb.TimeSeriesView(origin=f"{ROOT}/joints/{_part(j)}", name=j) for j in joints_seen]
     rec.send_blueprint(rrb.Blueprint(rrb.Vertical(
-        rrb.Horizontal(rrb.TextLogView(origin=f"{ROOT}/failures", name="Recent failures (click one)"),
-                       rrb.TextDocumentView(origin=f"{ROOT}/summary", name="clips"), column_shares=[3, 2]),
+        rrb.Horizontal(rrb.TextLogView(origin=f"{ROOT}/failures", name="Recent failures · red (click one)"),
+                       *([rrb.TextLogView(origin=f"{ROOT}/warnings", name="Warnings · yellow (click one)")]
+                         if any(f.tier == "yellow" for f in failures) else []),
+                       rrb.TextDocumentView(origin=f"{ROOT}/summary", name="clips")),
         rrb.Grid(*views, name="joints [° / mm]") if views else rrb.TextDocumentView(origin=f"{ROOT}/summary"),
         _lanes_row(), row_shares=[3, 4, 2], name="SPPM · Recent failures"), collapse_panels=True),
         make_active=True, make_default=True)  # fmt: skip

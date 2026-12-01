@@ -96,10 +96,13 @@ folders, roots, bare .mcap files and live Rerun / Foxglove connections. Seed tes
 
 ## The SPPM viewer: a layout per back end
 
-Runs written per the SPPM run contract `sppm-run/1` (`/home/bam/sppm_agent/specs/sppm-run-contract.md`) draw in three
-registered layouts, `sppm_kinematics`, `sppm_physics` and `sppm_reality` (`layouts/sppm.py`), each with a Recent
-failures tab: one clickable line per failed pick, decline error and rejected collision that moves the cursor to its
-±2 s clip. `sppm.save_failures` is that loop across many runs (`runs.query("pick", where={"outcome": "fail"}, pad_s=2)`).
+Runs written per the SPPM run contract `sppm-run/1.1` (or `/1`; `/home/bam/sppm_agent/specs/sppm-run-contract.md`) draw
+in three registered layouts, `sppm_kinematics`, `sppm_physics` and `sppm_reality` (`layouts/sppm.py`). Every pick is
+green / yellow / red (the soft model, §6): the pick lane is coloured by tier, the lanes row and Run page head with the
+run's `G · Y · R · no red` gate line, and the tier is the span's own or, on an old run, bam_pick_ladder.soft's via the
+contract (`unscored`, grey, when neither can say). Each layout's Recent failures tab lists the reds (and unscored
+misses) and rejected collisions, and beside it Warnings lists the yellows with their warning ids; a click moves the
+cursor to the ±2 s clip. `sppm.save_failures` is that loop across many runs, reds first, then yellows.
 
 ```bash
 cd ~/bam_ws/src/core/robot_dashboards && env -u VIRTUAL_ENV uv run robot-dashboard sppm <run folder or runs root>
