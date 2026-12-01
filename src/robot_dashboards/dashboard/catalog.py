@@ -31,7 +31,45 @@ VIEWER_VERSION = "3"
 
 
 def entries(roots: Sequence[Path] | None = None) -> list[recorder.Entry]:
-    return list(recorder.catalog(list(roots) if roots else None))
+    """Every run under these paths, newest first. A path is a root (runs at <root>/<date>/<run_id>/) or one run folder
+    (it holds run.json itself: an opened folder or a wrapped .mcap file). None: data_recorder's roots."""
+    if not roots:
+        return list(recorder.catalog(None))
+    folders = [Path(p) for p in roots if (Path(p) / "run.json").is_file()]
+    plain = [Path(p) for p in roots if Path(p) not in folders]
+    # WHY guard: data_recorder's catalog([]) means "its default roots", not "nothing"
+    found = {e.run_id: e for e in recorder.catalog(plain)} if plain else {}
+    for folder in folders:
+        try:
+            entry = recorder.Entry.load(folder)
+        except (OSError, ValueError, KeyError):
+            continue
+        found.setdefault(entry.run_id, entry)
+    return sorted(found.values(), key=lambda e: e.manifest["started_utc"], reverse=True)
+
+
+def wrap_mcap(files: Sequence[Path], into: Path) -> Path:
+    """Bare .mcap file(s) (not a run folder) as a run folder in the dashboard's cache: a run.json whose `files[]` name
+    them by absolute path, so data_recorder's reader opens them where they are. Nothing is copied or changed."""
+    import hashlib
+    from datetime import datetime, timezone
+
+    files = [Path(f).resolve() for f in files]
+    digest = hashlib.sha1("|".join(map(str, files)).encode()).hexdigest()[:4]
+    stamp = datetime.fromtimestamp(min(f.stat().st_mtime for f in files), timezone.utc)
+    run_id = f"{stamp:%Y%m%dT%H%M%SZ}-{recorder.slug(files[0].stem)}-{digest}"
+    folder = into / run_id
+    folder.mkdir(parents=True, exist_ok=True)
+    manifest = {"schema": recorder.SCHEMA, "run_id": run_id, "name": files[0].name if len(files) == 1 else
+                f"{files[0].name} +{len(files) - 1}", "kind": "file", "deployment": None, "robot": None,
+                "backend": "file", "started_utc": stamp.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                "ended_utc": stamp.strftime("%Y-%m-%dT%H:%M:%S.000Z"), "git": None, "host": None,
+                "producer": "robot-dashboard open (wrapped files)",
+                "files": [{"path": str(f), "bytes": f.stat().st_size, "format": "mcap"} for f in files],
+                "bytes_total": sum(f.stat().st_size for f in files), "keep": False,
+                "tags": {"opened_from": str(files[0].parent)}}  # fmt: skip
+    (folder / "run.json").write_text(json.dumps(manifest, indent=2))
+    return folder
 
 
 def _duration(manifest: dict[str, Any], entry: recorder.Entry) -> float | None:
@@ -80,8 +118,9 @@ def row(entry: recorder.Entry) -> dict[str, Any]:
         "kind": m.get("kind"),
         "status": entry.status,
         "duration_s": _duration(m, entry),
-        "size_mb": round(entry.bytes_on_disk / 1e6, 3),
-        "bytes": entry.bytes_on_disk,
+        # WHY max: a wrapped .mcap's folder holds only run.json; its files[] say where the bytes are
+        "size_mb": round(max(entry.bytes_on_disk, int(m.get("bytes_total") or 0)) / 1e6, 3),
+        "bytes": max(entry.bytes_on_disk, int(m.get("bytes_total") or 0)),
         "keep": bool(m.get("keep")),
         "fault": fault,
         "tags": ", ".join(f"{k}={v}" for k, v in sorted(tags.items()) if k not in ("fault", "error")) or None,
@@ -133,6 +172,29 @@ def read(entry: recorder.Entry) -> Streams:
         order = np.argsort(np.asarray(ts), kind="stable")
         topics[topic] = (np.asarray(ts)[order], [values[i] for i in order])
     return Streams(topics)
+
+
+def topic_samples(entry: recorder.Entry) -> dict[str, tuple[str, Any, int]]:
+    """{topic: (type name, the first message as a plain dict, message count)} without reading the whole run when the
+    manifest already lists its topics (run/1.1 `files[].topics`); else one full pass."""
+    counts: dict[str, int] = {}
+    for f in entry.manifest.get("files", []):
+        for topic, n in (f.get("topics") or {}).items():
+            counts[topic] = counts.get(topic, 0) + int(n)
+    known = set(counts)
+    seen: dict[str, tuple[str, Any, int]] = {}
+    tally: dict[str, int] = {}
+    try:
+        for topic, _, value in recorder.read_messages(entry.path):
+            tally[topic] = tally.get(topic, 0) + 1
+            if topic not in seen:
+                kind = value.get("_type", "json") if isinstance(value, dict) else type(value).__name__
+                seen[topic] = (str(kind), value, 0)
+            if known and known <= set(seen):
+                break
+    except Exception:  # an unreadable open run: whatever was sampled stands
+        pass
+    return {t: (kind, sample, counts.get(t, tally.get(t, 0))) for t, (kind, sample, _) in seen.items()}
 
 
 def _stack(values: list[Any], field: str) -> np.ndarray | None:

@@ -393,7 +393,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "foxglove-sdk", marker = "extra == 'foxglove'", specifier = ">=0.31.0" },
-    { name = "mcap", specifier = ">=1.2" },
+    { name = "mcap", specifier = ">=1.6" },
     { name = "moderngl", marker = "extra == 'overlay'", specifier = ">=5.13.0" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "opencv-python-headless", marker = "extra == 'overlay'", specifier = ">=5.0.0.93" },

@@ -11,6 +11,8 @@ What it writes (every message logged tick by tick, as a live driver would):
   robot_dashboards/assets): commanded = the plan, a "real" and a "mujoco" run with their own lag, noise and effort,
   the UR5e URDF and meshes attached, so the robot viewer draws the arm.
 - A fault dump, a calibration run (kept) and a run left open (ended_utc null), so Home has faults and a crash to show.
+- A 150 s soak of the UR5e plan: three 60 s MCAP chunks (run/1.1), one `cycle` event per loop.
+- Events (run/1.1 `run.event()`): E001's step, the UR5e plan's four segments and the fault, on /events + events.jsonl.
 
 WHY refuse /archive/datasets/runs: that is the real root; test runs never go there (task brief, 2026-11-30).
 """
@@ -65,6 +67,8 @@ def seed_e001(root: Path) -> list[str]:
         with record("E001 pendulum +2° step", kind=kind, deployment="pendulum_can11", robot="bam_pendulum_1",
                     backend=backend, root=root, tags={"target": "step_+2deg", "suite": "E001", "backend_title": title}) as run:  # fmt: skip
             run.attach(Path.home() / "hardware_interface_agent" / "assets" / "pendulum_can11.urdf")
+            first = rec.streams.get("servo_state") or rec.streams["joint_angle"]
+            run.event("step", t=float(first.t[0]), target_deg=2.0)
             state = rec.streams.get("servo_state")
             if state is not None:
                 cmd = rec.streams["servo_command"]
@@ -98,6 +102,12 @@ def _ur5e_run(root: Path, name: str, backend: str, lag_s: float, noise_deg: floa
         run.attach(mesh, f"meshes/{mesh.name}")
     _log_servo(run, t - t[0], names, q_meas, qd_meas, tau, t - t[0], q, qd,
                fault_at=fault_at)  # fmt: skip
+    # run/1.1 events: the plan's segments (a waypoint every quarter), and the fault when there is one
+    span = float(t[-1] - t[0])
+    for k in range(4):
+        run.event("segment", t=k * span / 4, end=(k + 1) * span / 4, index=k)
+    if fault_at is not None:
+        run.event("fault", t=fault_at, code=33, joint="wrist_1_joint", why="overcurrent")
     del measured_t
     if close:
         run.close()
@@ -125,6 +135,31 @@ def seed_ur5e(root: Path) -> list[str]:
     return [r.run_id for r in runs]
 
 
+def seed_soak(root: Path, seconds: float = 150.0, rate_hz: float = 50.0) -> str:
+    """A 150 s soak: the UR5e plan looped at 50 Hz, so the run spans three 60 s chunks (run/1.1: run.0001-0003.mcap)
+    and a reader must stitch them; one `cycle` event per loop."""
+    data = np.load(UR5E_TRAJECTORY)
+    t_plan, q_plan = data["t"] - data["t"][0], data["q"]
+    period = float(t_plan[-1]) + 0.5  # a short dwell at the end of each loop
+    names = tuple(str(n) for n in data["names"])
+    rng = np.random.default_rng(7)
+    t = np.arange(0.0, seconds, 1.0 / rate_hz)
+    phase = np.minimum(t % period, t_plan[-1])
+    command = np.stack([np.interp(phase, t_plan, q_plan[:, j]) for j in range(len(names))], axis=1)
+    measured = np.stack([np.interp(np.maximum(phase - 0.015, 0), t_plan, q_plan[:, j]) for j in range(len(names))], axis=1)
+    measured += np.deg2rad(0.04) * rng.standard_normal(measured.shape)
+    effort = 28.0 * np.cos(measured) * np.array([0, 1, 0.3, 0.05, 0, 0]) + 0.3 * rng.standard_normal(measured.shape)
+    with record("soak 150 s", kind="evidence", deployment="ur5e_workspace", robot="ur5e_cell_1", backend="real",
+                root=root, tags={"target": "workspace-dev-029", "suite": "soak"}) as run:  # fmt: skip
+        run.attach(UR5E_URDF)
+        for mesh in sorted((UR5E_URDF.parent / "meshes").glob("*.stl")):
+            run.attach(mesh, f"meshes/{mesh.name}")
+        for k in range(int(seconds // period) + 1):
+            run.event("cycle", t=k * period, end=min((k + 1) * period, seconds), index=k)
+        _log_servo(run, t, names, measured, np.gradient(measured, t, axis=0), effort, t, command, None)
+    return run.run_id
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--root", type=Path, default=None, help="default: $ROBOT_RUNS_ROOT")
@@ -136,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     made = seed_e001(root)
     time.sleep(1.1)  # WHY: run ids carry the second; distinct start times keep the newest-first order meaningful
     made += seed_ur5e(root)
+    made.append(seed_soak(root))
     print(f"seeded {len(made)} runs under {root}")
     for run_id in made:
         print(" ", run_id)

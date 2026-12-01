@@ -3,6 +3,8 @@
     robot-dashboard serve                         # every root data_recorder.runs.roots() lists (default /archive/datasets/runs)
     robot-dashboard serve --root /tmp/runs        # one root instead (repeat --root for several)
     robot-dashboard serve --port 8790 --no-browser
+    robot-dashboard open-rerun <run id | run folder> [--layout joint_tracking]     # the backdoors, from the shell
+    robot-dashboard open-foxglove <run id | run folder> [--layout joint_tracking]
 """
 
 from __future__ import annotations
@@ -23,9 +25,19 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--port", type=int, default=None, help="default 8790, else the next free port")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--no-browser", action="store_true", help="print the URL, open nothing")
+    for verb, what in (("open-rerun", "a run in the native Rerun viewer, drawn with a layout"),
+                       ("open-foxglove", "a run's MCAP chunks in Foxglove desktop, plus the layout JSON to import")):
+        sub_parser = sub.add_parser(verb, help=what)
+        sub_parser.add_argument("run", help="a run id, or a run folder path")
+        sub_parser.add_argument("--layout", default=None, help="a layout key (default: composed_robot)")
+        sub_parser.add_argument("--root", type=Path, action="append", help="where to find the run id")
+        sub_parser.add_argument("--dry-run", action="store_true", help="print what would open, open nothing")
     args = parser.parse_args(argv)
 
     from data_recorder import runs as recorder
+
+    if args.command in ("open-rerun", "open-foxglove"):
+        return _open(args)
 
     from robot_dashboards.dashboard.server import start
 
@@ -48,6 +60,35 @@ def main(argv: list[str] | None = None) -> int:
         pass
     finally:
         app.stop()
+    return 0
+
+
+def _open(args: argparse.Namespace) -> int:
+    """The backdoors from the shell: the same files the dashboard's buttons open (Zach: one-line launchers)."""
+    import json
+    import subprocess
+
+    from robot_dashboards import layouts
+    from robot_dashboards.dashboard import catalog, render
+    from robot_dashboards.dashboard.server import CACHE
+    from robot_dashboards.robot_viewer.serve import _rerun
+
+    given = Path(args.run).expanduser()
+    entries = catalog.entries([given]) if (given / "run.json").is_file() else catalog.selection_of([args.run], args.root)
+    layout = layouts.get(args.layout or layouts.DEFAULT)
+    if args.command == "open-rerun":
+        rrd, facts = render.rerun_page(layout, entries, CACHE)
+        argv = [_rerun(), "--new", str(rrd)]
+        print(json.dumps({"rrd": str(rrd), "layout": layout.key, "notes": facts.get("notes", [])}))
+    else:
+        export = render.foxglove_export(layout, entries[0], CACHE.parent / "foxglove")
+        argv = export["argv"]
+        print(json.dumps({k: export[k] for k in ("layout", "mcaps", "problems")}, indent=1))
+        print(export["how"])
+    if args.dry_run:
+        print(" ".join(argv))
+        return 0
+    subprocess.Popen(argv, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return 0
 
 

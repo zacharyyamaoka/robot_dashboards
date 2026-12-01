@@ -21,6 +21,7 @@
     <div class="runlist-head">
       <span class="runlist-title">Runs</span>
       <span class="runlist-sel" id="sel-count">none selected</span>
+      <button type="button" class="dv-btn small" data-act="sources" title="Open a run folder, .mcap file(s) or a live connection">+ Open</button>
     </div>
     <data-views id="runs" src="/api/runs.base" view="Runs" toolbar="bar" views="dropdown" selectable no-url open="side" status="off" aria-label="Runs"></data-views>
   </aside>
@@ -29,12 +30,15 @@
     <section class="page" data-page="robot_viewer" id="page-robot_viewer" aria-label="Robot viewer" hidden>
       <header class="viewer-head">
         <div class="viewer-title">
-          <h1>Robot viewer</h1>
+          <button type="button" class="layout-chip" id="layout-chip" data-act="layouts" aria-haspopup="listbox" title="Switch layout (L)">
+            <span class="layout-label" id="layout-label">Composed robot viewer</span><span aria-hidden="true">▾</span>
+          </button>
           <div class="chips" id="viewer-chips"></div>
         </div>
         <div class="viewer-actions">
           <span class="viewer-status" id="viewer-status"></span>
           <button type="button" class="dv-btn" data-act="keep-selection">Keep</button>
+          <button type="button" class="dv-btn" data-act="open-in-foxglove" id="btn-foxglove" title="This run's MCAP chunks in Foxglove desktop, with this layout">Open in Foxglove</button>
           <button type="button" class="dv-btn primary" data-act="open-in-rerun">Open in Rerun</button>
         </div>
       </header>
@@ -49,6 +53,25 @@
     <input id="palette-input" type="text" placeholder="Search runs, views and actions…  (kind:fault, deployment:ur5e…)" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list">
     <ul id="palette-list" role="listbox"></ul>
     <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>Ctrl</kbd>+<kbd>↵</kbd> add to selection</span><span><kbd>Esc</kbd> close</span></div>
+  </div>
+</div>
+<div class="popover-backdrop" id="layouts" hidden>
+  <div class="layouts-pop" role="dialog" aria-label="Layouts">
+    <input id="layouts-input" type="text" placeholder="Search layouts…" autocomplete="off" spellcheck="false">
+    <ul id="layouts-list" role="listbox"></ul>
+    <div class="palette-foot"><span>Standard → use case → custom. Greyed: can't draw these runs yet, with why.</span></div>
+  </div>
+</div>
+<div class="palette-backdrop" id="sources" hidden>
+  <div class="palette sources" role="dialog" aria-modal="true" aria-label="Sources">
+    <h2>Sources</h2>
+    <ul id="sources-list" class="sources-list"></ul>
+    <label>Open local file(s)<span class="muted"> · a run folder, a folder of runs, or .mcap files (one path per line)</span>
+      <textarea id="open-paths" rows="2" spellcheck="false" placeholder="/archive/datasets/runs/2026-11-30/20261130T194201Z-real-play-sine-07-a3f9"></textarea></label>
+    <div class="row"><button type="button" class="dv-btn primary" data-act="open-paths">Open</button></div>
+    <label>Open connection<span class="muted"> · Rerun gRPC (rerun+http://127.0.0.1:9877/proxy) or Foxglove WebSocket (ws://127.0.0.1:8765), data_recorder's live sinks</span>
+      <input id="open-url" type="text" spellcheck="false" placeholder="rerun+http://127.0.0.1:9877/proxy"></label>
+    <div class="row"><button type="button" class="dv-btn primary" data-act="open-url">Connect</button><button type="button" class="dv-btn" data-act="close-sources">Close</button></div>
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>

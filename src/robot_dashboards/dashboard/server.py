@@ -8,9 +8,14 @@ Endpoints (127.0.0.1 only; standard library HTTP):
     GET  /                               the shell (static/index.html): rail, run list, the view, Ctrl+K
     GET  /api/runs.base, /api/runs.json  the run list as a data-ui .base and its rows (catalog.rows)
     GET  /api/views.json                 the rail (views.VIEWS)
-    GET  /api/viewer?runs=a,b            builds robot_viewer's page over those runs -> {rrd, viewer_url, notes}
+    GET  /api/layouts?runs=a,b           every layout (standard, use-case, custom), each ready or with the reason it can't
+    GET  /api/viewer?runs=a,b&layout=k   draws that layout (default: the composed robot viewer) -> {rrd, viewer_url, notes}
+    GET  /api/foxglove?runs=a&layout=k   writes the Foxglove layout JSON for one run -> {layout, mcaps, argv}
+    POST /api/open-in-foxglove?runs=a&layout=k   the same, then Foxglove desktop on the run's chunks (&dry=1: no launch)
+    GET  /api/sources                    roots, opened folders/files and live connections
+    POST /api/sources {path} | {url}     open a run folder, a root, .mcap file(s), or a live connection (Rerun / Foxglove)
     GET  /rrd/<key>.rrd                  a built page (CORS on: the Rerun web viewer fetches it from its own origin)
-    POST /api/open-in-rerun?runs=a,b     the same page in the native Rerun viewer (D5's backdoor); &dry=1 builds only
+    POST /api/open-in-rerun?runs=a,b&layout=k   the same page in the native Rerun viewer (D5's backdoor); &dry=1 builds only
     POST /api/keep?run=<id>&keep=1|0     pins a run (run.json `keep`, through data_recorder.runs.update)
 
 The embedded viewer is the pinned `rerun --serve-web` (the venv's, the SDK's version), started on the first view and
@@ -35,7 +40,8 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from data_recorder import runs as recorder
 
-from robot_dashboards.dashboard import catalog, views
+from robot_dashboards import layouts
+from robot_dashboards.dashboard import catalog, render, views
 from robot_dashboards.robot_viewer.serve import _free_port, _rerun
 
 STATIC = Path(__file__).parent / "static"
@@ -97,6 +103,44 @@ class App:
     viewer_port: int | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
     opened: list[subprocess.Popen] = field(default_factory=list)
+    sources: list[dict] = field(default_factory=list)  # what was opened this session: folders, files, connections
+
+    def add_source(self, body: dict) -> dict:
+        """Open a path (a run folder, a root, .mcap file(s)) or a live connection URL; returns the source."""
+        if body.get("url"):
+            url = str(body["url"]).strip()
+            if url.startswith(("rerun+http://", "rerun://", "rerun+https://")):
+                kind = "rerun"
+            elif url.startswith(("ws://", "wss://")):
+                kind = "foxglove"
+            else:
+                raise ValueError(f"{url}: a connection is a Rerun gRPC URL (rerun+http://…/proxy) or a Foxglove "
+                                 "WebSocket (ws://host:8765)")  # fmt: skip
+            source = {"kind": kind, "url": url, "label": body.get("label") or url}
+        else:
+            paths = [Path(p).expanduser() for p in (body.get("paths") or [body.get("path")]) if p]
+            if not paths or not all(p.exists() for p in paths):
+                raise ValueError(f"no such path: {[str(p) for p in paths if not p.exists()] or 'none given'}")
+            if all(p.is_file() and p.suffix == ".mcap" for p in paths):
+                folder = catalog.wrap_mcap(paths, self.cache.parent / "files")
+                kind, path = "file", folder
+            elif len(paths) == 1 and paths[0].is_dir() and (paths[0] / "run.json").is_file():
+                kind, path = "run", paths[0]
+            elif len(paths) == 1 and paths[0].is_dir():
+                kind, path = "root", paths[0]
+            else:
+                raise ValueError("open one run folder, one root of run folders, or one or more .mcap files")
+            if path not in self.roots:
+                self.roots.append(path)
+            source = {"kind": kind, "path": str(path), "label": body.get("label") or ", ".join(p.name for p in paths)}
+        if source not in self.sources:
+            self.sources.append(source)
+        return source
+
+    def source_list(self) -> list[dict]:
+        opened = {s.get("path") for s in self.sources}
+        base = [{"kind": "root", "path": str(r), "label": str(r)} for r in self.roots if str(r) not in opened]
+        return base + self.sources
 
     @property
     def url(self) -> str:
@@ -165,6 +209,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise KeyError("pick at least one run (?runs=<run_id>,…)")
         return catalog.selection_of(ids, self.app.roots)
 
+    def _foxglove(self, query: dict) -> dict:
+        selected = self._runs(query)
+        if len(selected) != 1:
+            raise ValueError("Foxglove opens one run at a time (several runs share topic names and would merge)")
+        layout = layouts.get(query.get("layout", [layouts.DEFAULT])[0])
+        return render.foxglove_export(layout, selected[0], self.app.cache.parent / "foxglove")
+
     # ── routes
     def do_HEAD(self) -> None:
         self.do_GET()
@@ -193,16 +244,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if route == "/api/views.json":
                 return self._json({"views": views.as_json(), "default_run_view": views.DEFAULT_RUN_VIEW,
                                    "roots": [str(r) for r in self.app.roots]})  # fmt: skip
+            if route == "/api/layouts":
+                ids = [i for part in query.get("runs", []) for i in part.split(",") if i]
+                info = layouts.inputs_of(catalog.selection_of(ids, self.app.roots)) if ids else None
+                return self._json({"default": layouts.DEFAULT,
+                                   "layouts": [lay.as_json(info) for lay in layouts.available()]})  # fmt: skip
+            if route == "/api/sources":
+                return self._json({"sources": self.app.source_list()})
+            if route == "/api/foxglove":
+                return self._json({"ok": True, **self._foxglove(query)})
             if route == "/api/viewer":
                 selected = self._runs(query)
                 started = time.time()
-                rrd, facts = catalog.viewer_rrd(selected, self.app.cache)
+                layout = layouts.get(query.get("layout", [layouts.DEFAULT])[0])
+                rrd, facts = render.rerun_page(layout, selected, self.app.cache)
                 port = self.app.web_viewer()
                 rrd_url = f"http://{self.app.host}:{self.app.port}/rrd/{rrd.name}"
                 viewer_url = f"http://127.0.0.1:{port}/?hide_welcome_screen=true&url={quote(rrd_url, safe='')}"
-                return self._json({"ok": True, "rrd": rrd_url, "viewer_url": viewer_url, "notes": facts["notes"],
+                return self._json({"ok": True, "layout": layout.key, "rrd": rrd_url, "viewer_url": viewer_url,
+                                   "notes": facts["notes"],
                                    "sources": facts["sources"], "bytes": rrd.stat().st_size,
                                    "build_s": round(time.time() - started, 2)})  # fmt: skip
+            if route == "/api/connection":  # the embedded web viewer on a live Rerun gRPC proxy
+                url = query.get("url", [""])[0]
+                port = self.app.web_viewer()
+                return self._json({"ok": True, "viewer_url":
+                                   f"http://127.0.0.1:{port}/?hide_welcome_screen=true&url={quote(url, safe='')}"})
             if route.startswith("/rrd/"):
                 name = Path(route).name
                 if not name.endswith(".rrd") or "/" in name:
@@ -211,6 +278,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._error(404, f"no route {route}")
         except KeyError as error:
             return self._error(404, str(error.args[0] if error.args else error))
+        except ValueError as error:  # a layout that cannot draw these runs, a bad source: said, 400
+            return self._error(400, str(error))
         except Exception as error:  # WHY: a run that cannot be drawn says why in the page, it never kills the server
             traceback.print_exc()
             return self._error(500, f"{type(error).__name__}: {error}")
@@ -219,9 +288,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
         try:
+            if url.path == "/api/sources":
+                length = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(length) or b"{}") if length else {}
+                try:
+                    return self._json({"ok": True, "source": self.app.add_source(body)})
+                except ValueError as error:
+                    return self._error(400, str(error))
+            if url.path == "/api/open-in-foxglove":
+                export = self._foxglove(query)
+                if query.get("dry", ["0"])[0] != "1":
+                    self.app.opened.append(subprocess.Popen(export["argv"], start_new_session=True,
+                                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))  # fmt: skip
+                return self._json({"ok": True, **export, "dry": query.get("dry", ["0"])[0] == "1"})
             if url.path == "/api/open-in-rerun":
                 selected = self._runs(query)
-                rrd, _ = catalog.viewer_rrd(selected, self.app.cache)
+                rrd, _ = render.rerun_page(layouts.get(query.get("layout", [layouts.DEFAULT])[0]), selected,
+                                           self.app.cache)  # fmt: skip
                 argv = [_rerun(), "--new", str(rrd)]
                 if query.get("dry", ["0"])[0] != "1":
                     # WHY --new: without it rerun hands the file to any viewer already on :9876 (someone else's window)
@@ -237,6 +320,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._error(404, f"no route {url.path}")
         except KeyError as error:
             return self._error(404, str(error.args[0] if error.args else error))
+        except ValueError as error:
+            return self._error(400, str(error))
         except Exception as error:
             traceback.print_exc()
             return self._error(500, f"{type(error).__name__}: {error}")

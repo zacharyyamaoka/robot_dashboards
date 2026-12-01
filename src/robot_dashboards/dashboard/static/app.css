@@ -100,3 +100,35 @@ kbd { font: 11px/16px var(--dv-mono, ui-monospace, monospace); padding: 0 4px; b
   #page-home { padding: 12px 16px 48px; }
   .recent button { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
+
+/* the layout switcher (Foxglove's layout menu): Recent, Standard, Use case, Custom; greyed = needs an adapter */
+.layout-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--dv-border); background: var(--dv-bg); color: inherit;
+  font: inherit; font-weight: 650; font-size: 14px; padding: 2px 10px; border-radius: 8px; cursor: pointer; max-width: 340px; }
+.layout-chip:hover { background: var(--dv-hover); }
+.layout-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popover-backdrop { position: fixed; inset: 0; z-index: 50; }
+.popover-backdrop[hidden] { display: none; }
+.layouts-pop { position: absolute; width: min(460px, calc(100vw - 32px)); max-height: 70vh; display: flex; flex-direction: column;
+  background: var(--dv-bg); border: 1px solid var(--dv-border); border-radius: 10px; box-shadow: 0 16px 48px rgb(0 0 0 / .35); overflow: hidden; }
+.layouts-pop input { border: 0; border-bottom: 1px solid var(--dv-border); padding: 10px 12px; font: inherit; background: transparent; color: inherit; outline: none; }
+.layouts-pop ul { list-style: none; margin: 0; padding: 6px; overflow: auto; }
+.layouts-pop li.head { padding: 8px 8px 2px; color: var(--dv-muted); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+.layouts-pop li.item { display: flex; flex-direction: column; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.layouts-pop li.item .t { display: flex; justify-content: space-between; gap: 8px; }
+.layouts-pop li.item .d { color: var(--dv-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layouts-pop li.item[aria-selected="true"] { background: var(--dv-accent-bg); }
+.layouts-pop li.item.off { opacity: .55; cursor: default; }
+.layouts-pop li.item.off .d { white-space: normal; }
+.layouts-pop li.item .cur { color: var(--dv-accent); font-size: 12px; }
+.dv-btn.small { padding: 0 8px; font-size: 12px; margin-left: auto; }
+.palette.sources { padding: 14px 16px; gap: 8px; }
+.palette.sources h2 { margin: 0 0 4px; font-size: 15px; }
+.palette.sources label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.palette.sources textarea, .palette.sources input { font: 12px/18px var(--dv-mono, ui-monospace, monospace); padding: 6px 8px; border: 1px solid var(--dv-border);
+  border-radius: 6px; background: var(--dv-bg); color: inherit; border-bottom: 1px solid var(--dv-border); }
+.palette.sources .row { display: flex; gap: 8px; justify-content: flex-end; }
+.sources-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sources-list li { display: flex; gap: 8px; align-items: baseline; font-size: 12px; }
+.sources-list li .k { flex: none; padding: 0 6px; border-radius: 4px; background: var(--dv-subtle); color: var(--dv-muted); }
+.sources-list li .p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--dv-mono, monospace); }
+.sources-list li button { margin-left: auto; flex: none; }

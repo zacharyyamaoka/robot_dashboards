@@ -23,18 +23,173 @@ REPORT = MAIN / "reports" / "robot-dashboard-2026-11-30.html"
 REL = "media/robot-dashboard-2026-11-30"
 
 
-def still(name: str, alt: str, width: int = 1200) -> str:
+def still(name: str, alt: str, width: int = 960) -> str:
     image = Image.open(MEDIA / f"{name}.jpg").convert("RGB")
     if image.width > width:
         image = image.resize((width, round(image.height * width / image.width)), Image.LANCZOS)
     buffer = io.BytesIO()
-    image.save(buffer, "JPEG", quality=74, optimize=True)
+    image.save(buffer, "JPEG", quality=62, optimize=True)
     data = base64.b64encode(buffer.getvalue()).decode()
     return f'<img src="data:image/jpeg;base64,{data}" alt="{html.escape(alt)}" loading="lazy">'
 
 
-def fig(name: str, caption: str, width: int = 1200) -> str:
+def fig(name: str, caption: str, width: int = 960) -> str:
     return f"<figure>{still(name, caption, width)}<figcaption>{caption}</figcaption></figure>"
+
+
+DEMO = Path("/home/bam/.cache/robot-dashboard/demo-runs-v2")
+
+
+def mosaic_html(doc: dict, tree: object = None) -> str:
+    """A Foxglove layout JSON's mosaic, drawn as boxes straight from the JSON (titles, series paths, tabs): what
+    Foxglove will lay out, without Foxglove's pixels (it needs a sign-in we cannot do headless)."""
+    tree = doc["layout"] if tree is None else tree
+    if isinstance(tree, str):
+        kind, config = tree.split("!", 1)[0], doc["configById"][tree]
+        if kind == "Tab":
+            tabs = config["tabs"]
+            strip = "".join(f'<span class="ftab{" on" if i == 0 else ""}">{html.escape(t["title"])}</span>' for i, t in enumerate(tabs))
+            return f'<div class="fbox ftabs"><div class="fstrip">{strip}</div>{mosaic_html(doc, tabs[0]["layout"])}</div>'
+        title = config.get("foxglovePanelTitle") or config.get("topicPath") or kind
+        paths = [p["value"] for p in config.get("paths", [])]
+        lines = "".join(f"<code>{html.escape(p)}</code>" for p in paths[:2])
+        return f'<div class="fbox fpanel"><b>{html.escape(kind)}</b><span>{html.escape(title)}</span>{lines}</div>'
+    pct = float(tree.get("splitPercentage", 50))
+    return (f'<div class="fbox fsplit {tree["direction"]}"><div style="flex:{pct}">{mosaic_html(doc, tree["first"])}</div>'
+            f'<div style="flex:{100 - pct}">{mosaic_html(doc, tree["second"])}</div></div>')
+
+
+def layouts_section() -> str:
+    """Round 2 (2026-11-30, from the data_recorder session's brief): layouts, Foxglove + Rerun backdoors, sources."""
+    from robot_dashboards import layouts
+    from robot_dashboards.dashboard import catalog
+    from robot_dashboards.layouts import foxglove
+
+    lc = json.loads((MEDIA / "checks-layouts.json").read_text())["checks"]
+    entries = catalog.entries([DEMO])
+    fast = [e for e in entries if e.manifest["name"] == "workspace dev 029 fast"]
+    soak = [e for e in entries if e.manifest["name"] == "soak 150 s"]
+    info = layouts.inputs_of(fast)
+    rows = []
+    for lay in layouts.available():
+        why = lay.ready(info)
+        state = "ready" if why is None else ("needs adapter" if lay.adapter else "not for this run")
+        fox = "yes" if (lay.spec or lay.foxglove) and not lay.adapter else "—"
+        rows.append(f"<tr><td>{html.escape(lay.label)}</td><td>{lay.group}</td><td class='{state.split()[0]}'>{state}</td>"
+                    f"<td>{fox}</td><td>{html.escape(why or lay.summary)}</td></tr>")
+    ready = sum(1 for lay in layouts.available() if lay.ready(info) is None)
+    doc = foxglove.layout_json(layouts.get("events_timeline").spec(info))
+    problems = foxglove.validate(doc, {t.topic for t in info.topics})
+    soak_chunks = [p.name for p in sorted(soak[0].path.glob("run.*.mcap"))] if soak else []
+    sample = html.escape(json.dumps({k: doc["configById"][k] for k in list(doc["configById"])[:1]}, indent=1)[:900])
+    return f"""
+<section class="update">
+<h2>Update (round 2): every view is a layout; Foxglove and Rerun are backdoors onto the same folder</h2>
+<p class="verdict"><b>Built and landed.</b> One backend-free layout spec renders to a Rerun blueprint (what the app embeds,
+and what Open in Rerun opens) and to a Foxglove layout JSON. The Viewer has a searchable layout switcher: Recent,
+Standard, Use case, Custom. Every dashboard across the robot_* packages is listed: {ready} draw this run,
+and the rest are greyed out with the reason (needs adapter: …). "+ Open" adds local run folders, roots or .mcap files, and
+live Rerun or Foxglove connections, several at once. <b>Not verified in real Foxglove:</b> Foxglove 3.6.1 needs a sign-in
+even for local files, and your copy is running, so driving it would take your focus. One click on your side proves it
+(the Foxglove launcher below). Meanwhile every generated layout passes a validator built from the app's own bundle.</p>
+<video src="{REL}/hero-layouts.mp4" autoplay muted loop playsinline controls></video>
+<p class="small">Real app, headless: the composed viewer → layout switcher → Joint tracking → Events / timeline → Trajectory
+comparison → Robot state → Sources (a bare .mcap and a Foxglove WebSocket opened) → Ctrl+K finds layouts. Played at 4× (each layout waits ~8 s for the software-rendered viewer).</p>
+<div class="grid2">
+{fig("21-layout-switcher", "The layout switcher: Standard first, then the use cases, ready ones first; the rest are greyed out with why. Search by name.")}
+{fig("22-joint-tracking", "Joint tracking (generated from the run's topics): command (amber) over measured, one plot per joint, Position / Velocity / Effort tabs, in degrees.")}
+{fig("23-events-timeline", "Events / timeline: run.event() (/events) as a log, the raw event messages, every joint's position under it.")}
+{fig("24-trajectory-comparison", "Trajectory comparison, the robot_dashboards use case, fed by an adapter: target = the run's command, run = its measured.")}
+{fig("25-robot-state", "Robot state, the use case, replayed tick by tick from the run's ServoState.")}
+{fig("26-sources", "Sources: the root, a bare .mcap opened as a run (nothing copied), and a Foxglove WebSocket (copy its foxglove:// link).")}
+</div>
+
+<h3>Foxglove: what it opens, and the one step it needs from you</h3>
+<ul>
+  <li><b>Open in Foxglove</b> (button, Ctrl+K, or <code>robot-dashboard open-foxglove &lt;run&gt; --layout &lt;key&gt;</code>)
+  runs <code>foxglove-studio run.0001.mcap run.0002.mcap …</code>. Foxglove merges every chunk of the run into one source. The
+  150 s soak run has {len(soak_chunks)} chunks ({", ".join(soak_chunks)}), and all of them are passed. It writes the layout to
+  <code>~/.cache/robot-dashboard/foxglove/layouts/&lt;deployment&gt;.&lt;layout&gt;.json</code>, never into the run folder,
+  because run/1 lets nobody edit a closed run.</li>
+  <li><b>Fewest clicks, verified in the 3.6.1 bundle and docs:</b> no flag and no <code>foxglove://</code> link loads a layout
+  from a file. <code>layoutId</code> takes only a layout already saved in your account. So the minimum is
+  <b>Layouts ▸ Import from file… once per robot and layout</b>; after that it is one pick in Foxglove's Layouts menu, for
+  every run of that robot. The path is copied for you when you press the button. Automating the import needs the layouts
+  API key (a secret), so it's parked.</li>
+  <li><b>Live:</b> data_recorder's Foxglove sink → <code>foxglove://open?ds=foxglove-websocket&amp;ds.url=ws://127.0.0.1:8765</code>
+  (param names confirmed in the app's code).</li>
+  <li><b>Proof without sign-in:</b>
+    <ul>
+      <li>The validator checks every leaf against a config, flags orphan configs, checks Tab shape and that every
+      path parses, and that each path names a topic the run has. Every ready layout passes on all 12 seeded runs, and
+      each rule is shown failing in the tests.</li>
+      <li>The shape matches Foxglove's own default layout (configById, layout, globalVariables, userNodes,
+      playbackConfig), the Plot keys are its own Plot defaults, <code>foxglovePanelTitle</code> is its title key, and
+      <code>.@degrees</code> is in its message-path functions.</li>
+    </ul>
+  This run's Events / timeline layout: {len(doc["configById"])} panels, problems: {problems or "none"}.</li>
+</ul>
+<p class="small">Events / timeline as Foxglove will lay it out. Drawn from the JSON, not a screenshot of Foxglove:</p>
+<div class="fmosaic">{mosaic_html(doc)}</div>
+<details><summary>A panel config, as written</summary><pre>{sample}</pre></details>
+
+<h3>Rerun: the same folder</h3>
+<p>Rerun 0.40 does open these MCAPs, but only as <code>McapMessage:data</code> JSON blobs with nothing to plot (measured
+with <code>rerun rrd print</code>). So Open in Rerun (button, or <code>robot-dashboard open-rerun &lt;run&gt; --layout &lt;key&gt;</code>)
+opens the converted page with the layout's blueprint inside, the same .rrd the app embeds, stitched across every chunk.</p>
+
+<h3>Every view, as a layout (checked against <i>workspace dev 029 fast</i>, one UR5e run)</h3>
+<table class="inv"><tr><th>Layout</th><th>Group</th><th>This run</th><th>Foxglove</th><th>What it shows / why not</th></tr>
+{"".join(rows)}</table>
+
+<h3>Proved (round 2)</h3>
+<ul>
+  <li><b>Real app</b> (<code>docs/dashboard/drive_layouts.cjs</code>):
+    <ul>
+      <li>The switcher lists {len([x for x in lc["switcher"] if not x.startswith("##")])} layouts in
+      {len([x for x in lc["switcher"] if x.startswith("##")])} groups.</li>
+      <li>Picking Joint tracking writes <code>{html.escape(lc["hash_joint"].split("&")[-1])}</code> into the URL, so the
+      same link opens the same page.</li>
+      <li>Four layouts drew in turn. Open in Foxglove is enabled for one run, and its export has
+      {len(lc["foxglove_dry"]["problems"])} problems.</li>
+      <li>A bare .mcap opened as a run ({html.escape(", ".join(lc["file_rows"]))}).</li>
+      <li>Ctrl+K "layout events" → {html.escape(", ".join(lc["palette_layouts"]))}.</li>
+    </ul></li>
+  <li><b>Tests:</b> <code>tests/test_layouts.py</code> (9 tests, run folders from <code>record()</code> with a hidden sine and
+  events):
+    <ul>
+      <li>topic and joint discovery;</li>
+      <li>the spec;</li>
+      <li>Foxglove validity on every ready layout;</li>
+      <li>each validator rule failing;</li>
+      <li>Rerun paths and values;</li>
+      <li>every dashboard listed and none hidden;</li>
+      <li>the three adapters drawing;</li>
+      <li>the server's layouts, viewer, Foxglove export, sources and refusals;</li>
+      <li>a run folder alone is that run only. This was a real bug: an empty root list fell back to data_recorder's
+      default root.</li>
+    </ul>
+  Full suite: 82 passed, 10 skipped.</li>
+</ul>
+<h3>Decided for you</h3>
+<ul>
+  <li><b>Our own layout spec is the source</b>, and Rerun blueprints and Foxglove JSON are outputs. Each viewer stays a
+  backdoor and neither is the truth. Undo: delete <code>layouts/</code>; the robot viewer path is unchanged.</li>
+  <li><b>Foxglove opens one run</b>, because several runs share topic names and Foxglove would merge them. Comparing runs is the
+  Rerun renderer's job (one source per run).</li>
+  <li><b>Three use-case adapters now:</b> trajectory_comparison, robot_state and sim2real_arm (real + sim). The others say
+  what topic they lack. traj_compare's dataset and workbench views read their own npz folders, so they are next in line.</li>
+  <li><b>Layout files are one per robot and layout</b>, not one per run, so one import serves every run of that robot.</li>
+  <li><b>Custom layouts:</b> a Foxglove layout JSON dropped in <code>~/.config/robot-dashboard/layouts/</code> shows
+  under Custom and opens with Open in Foxglove.</li>
+</ul>
+<h3>Needs you</h3>
+<ul><li><b>One look in Foxglove</b> to close "not verified in Foxglove": the launcher below opens the soak run in your
+Foxglove; then Layouts ▸ Import from file… and pick the path it prints. Optional: a Foxglove API key would let the
+dashboard save layouts for you (it's a secret, so I didn't fetch one). Recommendation: do the import by hand; once per robot
+is cheap.</li></ul>
+</section>
+"""
 
 
 def main() -> None:
@@ -44,12 +199,15 @@ def main() -> None:
 <header>
   <p class="eyebrow">robot_dashboards · 2026-11-30 · Claude Code (Opus 5.5)</p>
   <h1>Robot Dashboard: one door to every run</h1>
+  <p class="small">Newest first: round 2 (layouts, Foxglove and Rerun backdoors, sources) is the next section; round 1 follows it.</p>
   <p class="verdict"><b>Built and landed.</b> <code>robot-dashboard serve</code> opens D1's side-rail shell with D4's Home,
   D2's Runs table, D3's Ctrl+K and D5's "Open in Rerun" on every run. <b>The default per-run view is the composed robot viewer</b>
   (<code>robot_dashboards.robot_viewer</code>), embedded. It reads run/1 folders only, through <code>data_recorder.runs</code>.
   Verified in the real app on 11 seeded runs. A run that is still recording, or crashed, is drawn up to its last flushed
   second, and the page says so (data_recorder e2e51ac flushes every second).</p>
 </header>
+
+{layouts_section()}
 
 <section>
 <h2>Hero: Home → a run → overlay a second → Ctrl+K → Runs</h2>
@@ -178,6 +336,16 @@ video, img {{ width: 100%; height: auto; border-radius: 8px; border: 1px solid v
 figure {{ margin: 0; }} figcaption {{ margin-top: 6px; }}
 .grid2 {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr)); gap: 18px; margin-top: 12px; }}
 li {{ margin: 6px 0; }}
+.update {{ border: 1px solid var(--rule); border-radius: 12px; padding: 4px 20px 16px; margin-top: 24px; }}
+.inv {{ border-collapse: collapse; width: 100%; font-size: 13px; }} .inv td, .inv th {{ border-bottom: 1px solid var(--rule); padding: 4px 8px; text-align: left; vertical-align: top; }}
+.inv td.ready {{ color: #3fb37f; }} .inv td.needs, .inv td.not {{ color: var(--muted); }}
+.fmosaic {{ height: 320px; border: 1px solid var(--rule); border-radius: 8px; padding: 4px; }}
+.fbox {{ display: flex; min-width: 0; min-height: 0; height: 100%; box-sizing: border-box; }}
+.fsplit.row {{ flex-direction: row; }} .fsplit.column {{ flex-direction: column; }} .fsplit > div {{ min-width: 0; min-height: 0; padding: 2px; }}
+.fpanel {{ flex-direction: column; gap: 2px; border: 1px solid var(--rule); border-radius: 6px; padding: 6px; font-size: 11px; overflow: hidden; background: var(--code); }}
+.fpanel code {{ font-size: 10px; background: none; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+.ftabs {{ flex-direction: column; }} .fstrip {{ display: flex; gap: 4px; padding: 2px 4px 4px; font-size: 11px; }}
+.ftab {{ padding: 0 8px; border-radius: 4px; color: var(--muted); }} .ftab.on {{ background: var(--code); color: var(--fg); }}
 </style></head>
 <body><main>{body}</main></body></html>
 """

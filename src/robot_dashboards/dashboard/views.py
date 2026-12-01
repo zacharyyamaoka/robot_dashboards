@@ -25,8 +25,9 @@ VIEWS: tuple[View, ...] = (
     View("runs", "Runs", "runs", "Every run under every root: filter by tag, sort, select the runs every view draws."),
     # WHY the default per-run view: Zach, 2026-11-30, "The default view should be our composed rerun views" —
     # robot_dashboards.robot_viewer, the page composed from the robot description, every backend overlaid.
-    View("robot_viewer", "Robot viewer", "robot", "robot_viewer's composed Rerun page: the URDF, one tab per part, "
-         "every selected run overlaid on each joint's plots.", takes_min=1, takes_max=8, group="Views"),  # fmt: skip
+    View("robot_viewer", "Viewer", "robot", "The selected runs drawn with a layout: the composed robot viewer by "
+         "default, then joint tracking, events, the use-case dashboards and custom layouts (layouts/).",
+         takes_min=1, takes_max=8, group="Views"),  # fmt: skip
 )
 
 DEFAULT_RUN_VIEW = "robot_viewer"

@@ -14,17 +14,21 @@ const ICONS = {
 };
 const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.runs}</svg>`;
 
-const state = { views: [], defaultRunView: 'robot_viewer', rows: [], byId: new Map(), selection: [], page: 'home', viewerKey: '' };
+const state = { views: [], layouts: [], layout: 'composed_robot', defaultLayout: 'composed_robot', defaultRunView: 'robot_viewer', rows: [], byId: new Map(), selection: [], page: 'home', viewerKey: '' };
 
 // ── URL state ───────────────────────────────────────────────────────────────────────────────────────────────────
 function readHash() {
   const raw = location.hash.replace(/^#/, '');
   const [page, query = ''] = raw.split('?');
-  const runs = (new URLSearchParams(query).get('runs') || '').split(',').filter(Boolean);
-  return { page: page || 'home', runs };
+  const params = new URLSearchParams(query);
+  const runs = (params.get('runs') || '').split(',').filter(Boolean);
+  return { page: page || 'home', runs, layout: params.get('layout') || '' };
 }
 function writeHash() {
-  const q = state.selection.length ? `?runs=${state.selection.join(',')}` : '';
+  const parts = [];
+  if (state.selection.length) parts.push(`runs=${state.selection.join(',')}`);
+  if (state.layout && state.layout !== state.defaultLayout) parts.push(`layout=${state.layout}`);
+  const q = parts.length ? `?${parts.join('&')}` : '';
   const next = `#${state.page}${q}`;
   if (location.hash !== next) history.replaceState(null, '', next);
 }
@@ -150,15 +154,16 @@ async function loadViewer() {
   $('#viewer-chips').innerHTML = '';
   $('#viewer-notes').hidden = true;
   if (!ids.length) { $('#viewer-status').textContent = ''; state.viewerKey = ''; return; }
-  const key = ids.join(',');
+  const key = `${ids.join(',')}|${state.layout}`;
+  refreshLayouts();
   if (key === state.viewerKey && frame.src) { renderChips(state.viewerInfo); return; }
   $('#viewer-status').textContent = `building ${ids.length} run${ids.length > 1 ? 's' : ''}…`;
-  const reply = await (await fetch(`/api/viewer?runs=${encodeURIComponent(key)}`)).json();
-  if (key !== state.selection.join(',')) return; // the selection moved on while this one built
+  const reply = await (await fetch(`/api/viewer?runs=${encodeURIComponent(ids.join(','))}&layout=${encodeURIComponent(state.layout)}`)).json();
+  if (key !== `${state.selection.join(',')}|${state.layout}`) return; // the selection or layout moved on while this built
   if (!reply.ok) {
     $('#viewer-status').textContent = '';
     $('#viewer-notes').hidden = false;
-    $('#viewer-notes').textContent = `Could not draw these runs: ${reply.error}`;
+    $('#viewer-notes').textContent = `Could not draw these runs with this layout: ${reply.error}`;
     frame.hidden = true;
     return;
   }
@@ -184,18 +189,148 @@ function renderChips(reply) {
 }
 
 // ── actions ─────────────────────────────────────────────────────────────────────────────────────────────────────
-function toast(text) {
+function toast(text, ms = 2600) {
   const el = $('#toast');
   el.textContent = text;
   el.hidden = false;
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => { el.hidden = true; }, 2600);
+  toast.t = setTimeout(() => { el.hidden = true; }, ms);
 }
 
 async function openInRerun(ids) {
   if (!ids.length) return toast('Select a run first');
-  const reply = await (await fetch(`/api/open-in-rerun?runs=${encodeURIComponent(ids.join(','))}`, { method: 'POST' })).json();
+  const reply = await (await fetch(`/api/open-in-rerun?runs=${encodeURIComponent(ids.join(','))}&layout=${encodeURIComponent(state.layout)}`, { method: 'POST' })).json();
   toast(reply.ok ? `Opening ${ids.length} run${ids.length > 1 ? 's' : ''} in the Rerun viewer…` : `Could not open: ${reply.error}`);
+}
+
+async function openInFoxglove(ids) {
+  if (ids.length !== 1) return toast('Foxglove opens one run at a time: select one');
+  const reply = await (await fetch(`/api/open-in-foxglove?runs=${encodeURIComponent(ids[0])}&layout=${encodeURIComponent(state.layout)}`, { method: 'POST' })).json();
+  if (!reply.ok) return toast(`Could not open: ${reply.error}`);
+  try { await navigator.clipboard.writeText(reply.layout); } catch {}
+  // WHY say the import step: no Foxglove link or flag loads a layout from a file (3.6.1); after one import per robot,
+  // the layout stays in Foxglove's Layouts menu under this name
+  toast(`Opening ${reply.mcaps.length} chunk(s) in Foxglove. Layout: Layouts ▸ Import from file… ${reply.layout} (path copied); once per robot, then pick “${reply.layout_name}”.`, 9000);
+}
+
+// ── layouts (Foxglove's layout menu: Recent, Standard, Use case, Custom) ─────────────────────────────────────────
+const GROUP_TITLES = { recent: 'Recent', standard: 'Standard', 'use-case': 'Use case', custom: 'Custom' };
+function recentLayouts() { try { return JSON.parse(localStorage.getItem('robot-dashboard/recent-layouts') || '[]'); } catch { return []; } }
+function rememberLayout(key) {
+  const next = [key, ...recentLayouts().filter((k) => k !== key)].slice(0, 5);
+  try { localStorage.setItem('robot-dashboard/recent-layouts', JSON.stringify(next)); } catch {}
+}
+
+async function refreshLayouts() {
+  const runs = state.selection.join(',');
+  if (state.layoutsFor === runs && state.layouts.length) return renderLayoutChip();
+  const reply = await (await fetch(`/api/layouts?runs=${encodeURIComponent(runs)}`)).json();
+  state.layouts = reply.layouts;
+  state.layoutsFor = runs;
+  renderLayoutChip();
+}
+
+function renderLayoutChip() {
+  const current = state.layouts.find((l) => l.key === state.layout);
+  $('#layout-label').textContent = current ? current.label : state.layout;
+  const fox = $('#btn-foxglove');
+  if (fox) {
+    fox.disabled = !(current && current.foxglove && state.selection.length === 1);
+    fox.title = state.selection.length !== 1 ? 'Foxglove opens one run at a time: select one'
+      : (current && current.foxglove ? "This run's MCAP chunks in Foxglove desktop, with this layout" : 'This layout has no Foxglove version yet');
+  }
+}
+
+function layoutItems(text) {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (l) => words.every((w) => `${l.label} ${l.key} ${l.summary} ${l.group}`.toLowerCase().includes(w));
+  const items = [];
+  const recent = recentLayouts().map((k) => state.layouts.find((l) => l.key === k)).filter(Boolean).filter(hit);
+  for (const l of recent) items.push({ group: 'recent', ...l });
+  for (const group of ['standard', 'use-case', 'custom']) {
+    // ready ones first; the rest stay listed with why (a view that cannot read run folders yet is never hidden)
+    const list = state.layouts.filter((l) => l.group === group && hit(l)).sort((a, b) => Number(b.ready) - Number(a.ready));
+    for (const l of list) items.push({ group, ...l });
+  }
+  return items;
+}
+
+function drawLayouts() {
+  const items = layoutItems($('#layouts-input').value);
+  state.layoutItems = items;
+  state.layoutActive = Math.min(state.layoutActive || 0, Math.max(0, items.length - 1));
+  while (items[state.layoutActive] && !items[state.layoutActive].ready && state.layoutActive < items.length - 1) state.layoutActive++;
+  let group = '';
+  $('#layouts-list').innerHTML = items.map((l, i) => {
+    const head = l.group !== group ? `<li class="head">${esc(GROUP_TITLES[(group = l.group)])}</li>` : '';
+    const why = l.ready ? l.summary : l.reason;
+    return `${head}<li class="item${l.ready ? '' : ' off'}" role="option" data-i="${i}" aria-selected="${i === state.layoutActive}" aria-disabled="${!l.ready}" title="${esc(why)}">
+      <span class="t"><span>${esc(l.label)}</span>${l.key === state.layout ? '<span class="cur">current</span>' : ''}</span><span class="d">${esc(why)}</span></li>`;
+  }).join('') || '<li class="head">no layout matches</li>';
+  const active = $('#layouts-list [aria-selected="true"]');
+  if (active) active.scrollIntoView({ block: 'nearest' });
+}
+
+async function openLayouts() {
+  await refreshLayouts();
+  const chip = $('#layout-chip').getBoundingClientRect();
+  const pop = $('#layouts .layouts-pop');
+  pop.style.left = `${Math.max(8, Math.min(chip.left, innerWidth - 470))}px`;
+  pop.style.top = `${chip.bottom + 6}px`;
+  $('#layouts').hidden = false;
+  $('#layouts-input').value = '';
+  state.layoutActive = 0;
+  drawLayouts();
+  $('#layouts-input').focus();
+}
+function closeLayouts() { $('#layouts').hidden = true; }
+function chooseLayout(key) {
+  const layout = state.layouts.find((l) => l.key === key);
+  if (!layout || !layout.ready) return;
+  closeLayouts();
+  state.layout = key;
+  rememberLayout(key);
+  if (state.page !== 'robot_viewer') go('robot_viewer'); else { renderLayoutChip(); writeHash(); loadViewer(); }
+}
+$('#layouts-input').addEventListener('input', () => { state.layoutActive = 0; drawLayouts(); });
+$('#layouts-input').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); state.layoutActive = Math.min(state.layoutItems.length - 1, state.layoutActive + 1); drawLayouts(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); state.layoutActive = Math.max(0, state.layoutActive - 1); drawLayouts(); }
+  else if (e.key === 'Enter') { e.preventDefault(); const it = state.layoutItems[state.layoutActive]; if (it) chooseLayout(it.key); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeLayouts(); }
+});
+$('#layouts-list').addEventListener('click', (e) => { const li = e.target.closest('li.item'); if (li) chooseLayout(state.layoutItems[Number(li.dataset.i)].key); });
+$('#layouts').addEventListener('click', (e) => { if (e.target.id === 'layouts') closeLayouts(); });
+
+// ── sources: local files and live connections, several at once ────────────────────────────────────────────────
+async function openSources() {
+  const reply = await (await fetch('/api/sources')).json();
+  $('#sources-list').innerHTML = reply.sources.map((src) => {
+    const where = src.path || src.url;
+    const act = src.kind === 'rerun' ? `<button type="button" class="dv-btn" data-act="view-connection" data-url="${esc(src.url)}">View live</button>`
+      : src.kind === 'foxglove' ? `<button type="button" class="dv-btn" data-act="foxglove-connection" data-url="${esc(src.url)}">Copy Foxglove link</button>` : '';
+    return `<li><span class="k">${esc(src.kind)}</span><span class="p" title="${esc(where)}">${esc(where)}</span>${act}</li>`;
+  }).join('');
+  $('#sources').hidden = false;
+}
+async function addSource(body) {
+  const reply = await (await fetch('/api/sources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+  if (!reply.ok) return toast(`Could not open: ${reply.error}`, 6000);
+  toast(`Opened ${reply.source.kind}: ${reply.source.label}`);
+  await refresh();
+  await openSources();
+  return reply.source;
+}
+async function viewConnection(url) {
+  const reply = await (await fetch(`/api/connection?url=${encodeURIComponent(url)}`)).json();
+  $('#sources').hidden = true;
+  go('robot_viewer');
+  state.viewerKey = `connection|${url}`;
+  $('#viewer-empty').hidden = true;
+  $('#viewer').hidden = false;
+  $('#viewer').src = reply.viewer_url;
+  $('#viewer-chips').innerHTML = `<span class="chip"><i style="background:rgb(95,200,120)"></i><span>live · ${esc(url)}</span></span>`;
+  $('#viewer-status').textContent = 'live connection';
 }
 
 async function keep(ids, value) {
@@ -234,6 +369,14 @@ document.addEventListener('click', (event) => {
   else if (act === 'go') go(target.dataset.page);
   else if (act === 'view-run') go(state.defaultRunView, { runs: [target.dataset.id] });
   else if (act === 'open-in-rerun') openInRerun(state.selection);
+  else if (act === 'open-in-foxglove') openInFoxglove(state.selection);
+  else if (act === 'layouts') openLayouts();
+  else if (act === 'sources') openSources();
+  else if (act === 'close-sources') $('#sources').hidden = true;
+  else if (act === 'open-paths') { const paths = $('#open-paths').value.split('\n').map((x) => x.trim()).filter(Boolean); if (paths.length) addSource({ paths }); }
+  else if (act === 'open-url') { const url = $('#open-url').value.trim(); if (url) addSource({ url }).then((src) => { if (src && src.kind === 'rerun') viewConnection(src.url); }); }
+  else if (act === 'view-connection') viewConnection(target.dataset.url);
+  else if (act === 'foxglove-connection') { const link = `foxglove://open?ds=foxglove-websocket&ds.url=${encodeURIComponent(target.dataset.url)}`; navigator.clipboard.writeText(link).catch(() => {}); toast(`Copied ${link}: paste it in a browser, or Foxglove ▸ Open connection`, 7000); }
   else if (act === 'open-in-rerun-run') openInRerun([target.dataset.id]);
   else if (act === 'keep-run') keep([target.dataset.id], target.dataset.keep === '1');
   else if (act === 'keep-selection') keep(state.selection, !state.selection.every((id) => (state.byId.get(id) || {}).keep));
@@ -249,6 +392,14 @@ function paletteItems(text) {
   const hay = (parts) => parts.join(' ').toLowerCase();
   const matches = (parts) => free.every((w) => hay(parts).includes(w));
   const items = [];
+  if (!fields.length) {
+    for (const l of state.layouts.filter((x) => x.ready)) {
+      if (matches([l.label, l.key, 'layout', l.group])) items.push({ group: 'Layouts', title: l.label, detail: `${l.group} layout`, run: () => chooseLayout(l.key) });
+    }
+    if (matches(['open file folder mcap source'])) items.push({ group: 'Actions', title: 'Open local file(s)…', detail: 'a run folder, a root, .mcap', run: () => openSources() });
+    if (matches(['open connection live rerun foxglove'])) items.push({ group: 'Actions', title: 'Open connection…', detail: 'Rerun gRPC or Foxglove WebSocket', run: () => openSources() });
+    if (state.selection.length === 1 && matches(['open in foxglove'])) items.push({ group: 'Actions', title: 'Open in Foxglove', detail: 'this run, this layout', run: () => openInFoxglove(state.selection) });
+  }
   for (const v of state.views) {
     if (!fields.length && matches([v.label, v.key, 'view go'])) items.push({ group: 'Views', title: v.label, detail: v.takes_min ? `${state.selection.length} selected` : v.summary, run: () => go(v.key) });
   }
@@ -305,6 +456,7 @@ document.addEventListener('keydown', (event) => {
     if ($('#palette').hidden) openPalette(); else closePalette();
     return;
   }
+  if (event.key === 'Escape' && !$('#sources').hidden) { $('#sources').hidden = true; return; }
   if ($('#palette').hidden) return;
   if (event.key === 'Escape') { event.preventDefault(); closePalette(); }
   else if (event.key === 'ArrowDown') { event.preventDefault(); palette.active = Math.min(palette.items.length - 1, palette.active + 1); drawPalette(); }
@@ -321,10 +473,15 @@ $('#palette').addEventListener('click', (e) => { if (e.target.id === 'palette') 
 async function start() {
   const info = await (await fetch('/api/views.json')).json();
   state.views = info.views;
+  state.layouts = [];
+  const hashLayout = readHash().layout;
+  state.defaultLayout = (await (await fetch('/api/layouts')).json()).default;
+  state.layout = hashLayout || state.defaultLayout;
   state.defaultRunView = info.default_run_view;
   state.roots = info.roots;
   fillRail();
   await loadRows();
+  refreshLayouts();
   // WHY import after the rail's light DOM is written: <data-rail> reads its destinations when it upgrades (§27)
   await import('/static/data-ui/data-ui.js');
   const rail = $('#rail');

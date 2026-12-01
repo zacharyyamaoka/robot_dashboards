@@ -77,7 +77,12 @@ today (runs, faults, storage by kind). **Runs** is data-ui's table with tag face
 per-run view, embeds the composed robot viewer below over the selected runs, one source per run, coloured by backend.
 **Ctrl+K** reaches any run, view or action. **Open in Rerun** opens the same page in the native viewer. The selection
 is in the URL (`#robot_viewer?runs=<id>,<id>`). Add a view with one `View(...)` in `dashboard/views.py` plus its page in
-`dashboard/static/app.js`. Seed test runs with `examples/dashboard/seed_runs.py --root <tmp>` (a demo root: `~/.cache/robot-dashboard/demo`). Report:
+`dashboard/static/app.js`. **Layouts** (`src/robot_dashboards/layouts/`): one backend-free spec per layout (composed robot, joint tracking,
+events / timeline, raw messages; every robot_dashboards use case through an adapter, or listed with what it lacks; custom
+Foxglove layouts from `~/.config/robot-dashboard/layouts/`) renders to a Rerun blueprint (the app's view, Open in Rerun)
+and to a Foxglove layout JSON (Open in Foxglove: the run's MCAP chunks + the layout to import once per robot).
+`robot-dashboard open-rerun <run> --layout <key>` and `open-foxglove` do the same from the shell. "+ Open" adds run
+folders, roots, bare .mcap files and live Rerun / Foxglove connections. Seed test runs with `examples/dashboard/seed_runs.py --root <tmp>` (a demo root: `~/.cache/robot-dashboard/demo`). Report:
 `reports/robot-dashboard-2026-11-30.html`.
 
 ## Bring your own data
