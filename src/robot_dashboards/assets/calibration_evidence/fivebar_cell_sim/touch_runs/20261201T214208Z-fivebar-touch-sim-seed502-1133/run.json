@@ -1,0 +1,68 @@
+{
+  "schema": "run/1",
+  "run_id": "20261201T214208Z-fivebar-touch-sim-seed502-1133",
+  "name": "fivebar touch sim seed502",
+  "kind": "sim",
+  "deployment": "bam_fb_v2",
+  "robot": "bam_fb_v2",
+  "backend": "mujoco",
+  "started_utc": "2026-12-01T21:42:08.526Z",
+  "ended_utc": "2026-12-01T21:42:28.295Z",
+  "git": {
+    "repo": "bed_level_calibration_agent",
+    "sha": "3180f1ffb",
+    "dirty": true
+  },
+  "host": "bam-GPU",
+  "producer": "data_recorder 0.1",
+  "files": [
+    {
+      "path": "run.0001.mcap",
+      "bytes": 177926,
+      "format": "mcap",
+      "t_start": 1796161329.1082695,
+      "t_end": 1796161348.2932482,
+      "topics": {
+        "/events": 8,
+        "/touch/truth": 754,
+        "/touch/joints/command": 516,
+        "/touch/joints/measured": 516,
+        "/touch/residual": 516,
+        "/touch/force_normal": 516
+      },
+      "events": {
+        "touch_start": 1,
+        "touch_approach": 1,
+        "touch_descend": 1,
+        "touch_tared": 1,
+        "touch_trip": 1,
+        "touch_sample_done": 1,
+        "touch_touch_done": 1,
+        "touch_done": 1
+      }
+    },
+    {
+      "path": "events.jsonl",
+      "bytes": 3503,
+      "format": "jsonl"
+    }
+  ],
+  "bytes_total": 181429,
+  "keep": false,
+  "tags": {
+    "track": "bed_level_calibration",
+    "speed_mm_s": "2",
+    "stop_nm": "0.35",
+    "samples": "1"
+  },
+  "minor": 1,
+  "t0_epoch": 1796161328.526436,
+  "clock": "epoch",
+  "fidelity": {
+    "tier": "full",
+    "rate_hz": null
+  },
+  "late_messages": 0,
+  "dropped_messages": 0,
+  "backpressure_s": 0.0
+}
