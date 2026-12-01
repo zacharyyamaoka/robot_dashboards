@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Dashboards reports</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1b;--muted:#6b6a65;--card:#fff;--line:#e4e1d9;--accent:#2f6f4f;--tag:#eef3ef}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--fg:#ecebe6;--muted:#9c9a92;--card:#1f1f1d;--line:#33322e;--accent:#7cc39b;--tag:#22302a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:26px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 28px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:32px 0 10px}
+a.card{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:0 0 10px}
+a.card:hover{border-color:var(--accent)}
+.row{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.t{font-weight:600;font-size:16px}
+.d{color:var(--muted);font-size:13px;margin-left:auto}
+.tag{background:var(--tag);color:var(--accent);font-size:12px;border-radius:4px;padding:1px 6px}
+p{margin:6px 0 0}
+.levels{border-left:3px solid var(--accent);padding:2px 0 2px 14px;margin:10px 0 0;list-style:none}
+.levels li{margin:2px 0}
+code{font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>Robot Dashboards — reports</h1>
+<p class="sub">Every report from the robot viewer → Robot Dashboard work in <code>robot_dashboards</code>, newest first. Click a card to open it.</p>
+
+<h2>Where it landed</h2>
+<a class="card" href="robot-dashboard-2026-11-30.html">
+ <div class="row"><span class="t">Robot Dashboard: one door to every run</span><span class="tag">built</span><span class="d">Nov 30</span></div>
+ <p><code>robot-dashboard serve</code>: side rail, Home, Runs table, Ctrl+K, "Open in Rerun". The default per-run view is the composed robot viewer, embedded. Hero video, and the answer on which composed views are default (single-page <code>rv.save</code>; per-level and <code>robot_model_viz</code> not wired yet).</p>
+</a>
+<a class="card" href="robot-dashboard-proposals-2026-11-30.html">
+ <div class="row"><span class="t">Robot Dashboard proposals + run-data recorder</span><span class="tag">proposals</span><span class="d">Nov 30</span></div>
+ <p>5 recorder proposals (picked R2: one MCAP + run.json per run) and 5 dashboard shells (D1–D5, all spliced into the built one).</p>
+</a>
+
+<h2>The levels — composed robot viewer</h2>
+<a class="card" href="composed-robot-viewer-2026-11-29.html">
+ <div class="row"><span class="t">Composed robot viewer</span><span class="tag">built</span><span class="d">Nov 29</span></div>
+ <p>One page per robot, tabs from the description tree, every backend overlaid (real white, twin green, MuJoCo orange). Newest section: <b>one recording per level</b> with a <b>Contents page</b>.</p>
+ <ul class="levels">
+  <li><b>Part</b> → <b>arm</b> → <b>cell</b>: each level of the hardware tree is its own Rerun recording</li>
+  <li>Its application id is its part type, so each part type has exactly one page layout</li>
+  <li>Contents navigates by part type → part, and by the description tree</li>
+ </ul>
+</a>
+<a class="card" href="robot-viewer-proposals-2026-11-29.html">
+ <div class="row"><span class="t">Robot viewer babble, round 2 — navigating the levels</span><span class="tag">proposals</span><span class="d">Nov 29</span></div>
+ <p>Five ways to navigate per-type pages over the hardware tree. V4 (per-level recordings + Contents) and V2 (tree tabs inside groups) were spliced into the viewer.</p>
+</a>
+<a class="card" href="robot-viewer-proposals-2026-11-28.html">
+ <div class="row"><span class="t">Robot viewer babble, round 1</span><span class="tag">proposals</span><span class="d">Nov 28</span></div>
+ <p>Five ways to view a robot in Rerun: tabs by part type, tabs mirroring the tree, tview overview, tabs by signal, part cards.</p>
+</a>
+
+<h2>Before that</h2>
+<a class="card" href="media/sim2real-compare-types-2026-11-25.html">
+ <div class="row"><span class="t">Sim2real comparison types</span><span class="tag">built</span><span class="d">Nov 25</span></div>
+ <p>Every sensor and actuator stream made comparable: Recording → Run → Dataset in robot_msgs, sim2real dashboards, per-type comparison viewers.</p>
+</a>
+</main>
+</body>
+</html>
