@@ -49,7 +49,9 @@ from robot_dashboards.dashboards._perception_helpers import inner, state
 KEY = "touch_off_homing"
 # the sample: the touch-driver lane's data_recorder runs (one per touch point) + the arm's body origins per tick
 ASSET = Path(__file__).resolve().parents[1] / "assets" / "calibration_evidence" / "fivebar_cell_sim" / "touch_runs"
-PHASE = {"descend": 0.0, "hold": 2.0}    # robot_skills touch_off's /touch/force_normal phase -> the card's states
+PHASE = {"descend": 0.0, "hold": 2.0}
+# robot_skills touch_off's two trip lines (the touch_trip event's `line`): the stall-gated level, or the ungated one
+LINE = {"stall-gated": 1.0, "ungated": 2.0}    # robot_skills touch_off's /touch/force_normal phase -> the card's states
 JOINT_LABEL = {"revolute_3": "J1", "revolute_6": "J2", "revolute_7": "C1", "revolute_11": "W1", "revolute_14": "W2",
                "revolute_17": "W3", "revolute_5": "claw"}
 JOINT_COLOUR = {"J1": (120, 120, 200), "J2": (90, 170, 240), "C1": (200, 120, 220), "W1": (120, 120, 120),
@@ -162,6 +164,12 @@ def _card(vals: dict[str, float], memo: dict[str, Any], touch: int) -> str:
              f"**{vals.get('force_normal_n', 0.0):.2f} N**" + (f" (truth {vals['truth_force_n']:.2f} N, sim)"
                                                                if "truth_force_n" in vals else ""), "",
              "| watched drive | residual (N·m, tared) | trips at | of the trip level |", "|---|---:|---:|---:|", *rows]
+    line = int(vals.get("trip_line", 0))
+    if vals.get("tripped") and line:
+        lines += ["", {1: "Triggered on the **stall-gated** line: the tool stopped moving while a watched drive's filtered "
+                          "residual was over its level (the table shows the raw residual at that exchange).",
+                       2: "Triggered on the **ungated** line: a watched drive's residual crossed the higher level that "
+                          "needs no stall."}[line]]
     if memo["done"]:
         lines += ["", "**Done:** " + " · ".join(f"touch {i + 1} at {v[1]:.2f} mm" + (f" ({v[2]:+.3f} mm vs truth)" if v[2]
                                                                                      is not None else "")
@@ -292,6 +300,7 @@ def ticks_from_runs(folders: list[Path], skeleton: dict[str, Any] | None = None,
                 for j, d in json.loads(trip["fields"].get("delta_nm", "{}")).items():
                     vals[f"delta.{j}"] = float(d)
                 vals["force_normal_n"] = float(trip["fields"].get("force_n", vals["force_normal_n"]))
+                vals["trip_line"] = LINE.get(trip["fields"].get("line"), 0.0)
                 vals["travel_mm"] = float(trip["fields"].get("s_m", vals["travel_mm"] / 1e3)) * 1e3
             if trip and r.get("belt_top_m") is not None and np.isfinite(r["belt_top_m"]):
                 # the trigger's travel read as the contact (the controller's own contact, the press-ramp intercept, is
