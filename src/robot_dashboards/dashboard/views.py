@@ -23,6 +23,10 @@ class View:
 VIEWS: tuple[View, ...] = (
     View("home", "Home", "home", "What did the robots do today: runs, faults, storage by kind, the latest runs."),
     View("runs", "Runs", "runs", "Every run under every root: filter by tag, sort, select the runs every view draws."),
+    # WHY a page of its own: the arm (and the sim cells) pick continuously and Zach wants to "see exactly what's going on
+    # and view the runs" (2026-12-01): pick rate, success, failures, every pick one click from the viewer
+    View("picks", "Picks", "picks", "Every pick of every run: rate, success, failures by code and stage, a pick table "
+         "whose rows open the run in the viewer at that pick."),
     # WHY the default per-run view: Zach, 2026-11-30, "The default view should be our composed rerun views" —
     # robot_dashboards.robot_viewer, the page composed from the robot description, every backend overlaid.
     View("robot_viewer", "Viewer", "robot", "The selected runs drawn with a layout: the composed robot viewer by "

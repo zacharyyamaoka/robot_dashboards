@@ -1,7 +1,7 @@
 {
  "what": "data-ui as this app serves it: re-vendor with data-ui vendor, never edit",
  "repo": "/home/bam/bam_ws/src/dev/data-ui",
- "ref": "main",
+ "ref": "42d803d50c4d213e162d15315fec2bca2ab19c4a",
  "version": "0.1.0",
  "commit": "42d803d50c4d213e162d15315fec2bca2ab19c4a",
  "on_main": true,
@@ -11,7 +11,8 @@
  "manifest_sha256": "b5e31d46c795dbbf3a84ea67ac547c94477b50dfc3315c98092ea84363c75a2a",
  "kit_dir": ".",
  "views": [
-  "table"
+  "table",
+  "chart"
  ],
  "skipped": {
   "*.map": "source maps: only a debugger asks for them",
@@ -19,9 +20,6 @@
   "views/calendar.js": "the calendar view was left out",
   "views/cards-lightbox-L5DT3GT3.js": "the cards view was left out",
   "views/cards.js": "the cards view was left out",
-  "views/chart-chunk-4KBJSCMR.js": "the chart view was left out",
-  "views/chart-plot-NSCRHRYP.js": "the chart view was left out",
-  "views/chart.js": "the chart view was left out",
   "views/compare.js": "the compare view was left out",
   "views/coverage.js": "the coverage view was left out",
   "views/graph-abnfDiagram-WEYOIA3C-AQUUGHU5.js": "the graph view was left out",
@@ -299,6 +297,9 @@
   "resize.js": "2c78d1b28e6abf1a8cd83c8fb6eae17d9c069ca468956fe96b07f738155e71d9",
   "rowmodel-worker.js": "4c3913445bf2d4ae9da9072ed045d2e97a4c37effc9009ea6b8c45a754a67e3a",
   "sources.js": "bd9aeb6039baaf046244f9b76c1975ef7d74f3930c3d27f38d89e8f8f35c686d",
+  "views/chart-chunk-4KBJSCMR.js": "be8fd83ba5aa1027844c3798438667b22db65be57c439b9ead935f7c88f7dd5b",
+  "views/chart-plot-NSCRHRYP.js": "83a6534617cd4718a42c1f4e55e29e5a71f2beb96a95421896a858ef070f095b",
+  "views/chart.js": "a9f2b93bee31a595538ac527df47eae443b2bb241b6f9647cd2ff5c4f9c159d6",
   "views/mesh.js": "a1851c28bfe11fc110b1c0230332bc30fd6b1fd481bf5032f61645dd57c95d51",
   "views/table.js": "7e9f2a0452a96f1f9e5026d4d755871573054a2abda4c02667c028c8bd341820"
  }

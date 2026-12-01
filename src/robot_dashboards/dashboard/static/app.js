@@ -9,12 +9,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const ICONS = {
   home: '<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
   runs: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r=".5"/>',
+  picks: '<path d="M5 13l4 4L19 7"/><path d="M4 21h16"/>',
   robot: '<path d="M6 20h12M9 20l1-6M15 20l-1-6M10 14l-3-5 6-4 4 3"/><circle cx="17" cy="8" r="1.6"/>',
   brand: '<path d="M5 19l4-8 4 4 6-10"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="5" r="1.5"/>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.runs}</svg>`;
 
-const state = { views: [], layouts: [], layout: 'composed_robot', defaultLayout: 'composed_robot', defaultRunView: 'robot_viewer', rows: [], byId: new Map(), selection: [], page: 'home', viewerKey: '' };
+const state = { views: [], layouts: [], layout: 'composed_robot', defaultLayout: 'composed_robot', defaultRunView: 'robot_viewer', rows: [], byId: new Map(), selection: [], page: 'home', viewerKey: '',
+  picks: { backend: '', robot: '', since: '', until: '', data: null }, pickWindow: null };
 
 // ── URL state ───────────────────────────────────────────────────────────────────────────────────────────────────
 function readHash() {
@@ -22,12 +24,15 @@ function readHash() {
   const [page, query = ''] = raw.split('?');
   const params = new URLSearchParams(query);
   const runs = (params.get('runs') || '').split(',').filter(Boolean);
-  return { page: page || 'home', runs, layout: params.get('layout') || '' };
+  return { page: page || 'home', runs, layout: params.get('layout') || '', params };
 }
 function writeHash() {
   const parts = [];
   if (state.selection.length) parts.push(`runs=${state.selection.join(',')}`);
   if (state.layout && state.layout !== state.defaultLayout) parts.push(`layout=${state.layout}`);
+  // WHY in the URL: a pick link (an agent, a bookmark) reopens the same window, robot and pick (human/AI parity)
+  if (state.page === 'picks') for (const k of ['backend', 'robot', 'since', 'until']) if (state.picks[k]) parts.push(`${k}=${encodeURIComponent(state.picks[k])}`);
+  if (state.page === 'robot_viewer' && state.pickWindow && state.selection.join(',') === state.pickWindow.run) parts.push(`t=${state.pickWindow.start}-${state.pickWindow.end}`);
   const q = parts.length ? `?${parts.join('&')}` : '';
   const next = `#${state.page}${q}`;
   if (location.hash !== next) history.replaceState(null, '', next);
@@ -62,6 +67,7 @@ function go(page, { runs } = {}) {
   }
   if (page === 'home') renderHome();
   if (page === 'robot_viewer') loadViewer();
+  if (page === 'picks') loadPicks();
   writeHash();
 }
 
@@ -142,6 +148,128 @@ function renderHome() {
     </div>`;
 }
 
+// ── Picks ─────────────────────────────────────────────────────────────────────────────────────────────────────
+// One calm answer first (a card per robot · backend, real first), then the hours, the failures and every pick. Numbers
+// come from /api/picks.json (picks.py); the chart and the table are data-ui's stock views over the same reply.
+const pct = (x) => (x == null ? '—' : `${(100 * x).toFixed(x >= 0.995 || x < 0.1 ? 0 : 1)}%`);
+const num = (x, d = 1) => (x == null ? '—' : Number(x).toFixed(d));
+const toInput = (epoch) => { const d = new Date(epoch * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const fromInput = (text) => (text ? String(new Date(text).getTime() / 1000) : '');
+
+function picksQuery({ resolved = false } = {}) {
+  const p = state.picks;
+  const q = new URLSearchParams();
+  if (p.backend) q.set('backend', p.backend);
+  if (p.robot) q.set('robot', p.robot);
+  // resolved: the window the server picked, so the chart and the table read exactly what the cards say
+  const since = resolved && p.data ? String(p.data.window.since) : p.since;
+  const until = resolved && p.data ? String(p.data.window.until) : p.until;
+  if (since) q.set('since', since);
+  if (until) q.set('until', until);
+  return q.toString();
+}
+
+async function loadPicks() {
+  $('#picks-status').textContent = 'reading picks…';
+  const reply = await (await fetch(`/api/picks.json?${picksQuery()}`)).json();
+  if (reply.ok === false) { $('#picks-status').textContent = `Could not read picks: ${reply.error}`; return; }
+  const p = state.picks;
+  p.data = reply;
+  p.backend = reply.filter.backend || '';
+  p.robot = reply.filter.robot || '';
+  $('#picks-status').textContent = `${reply.read.runs} runs · built in ${reply.build_s} s`;
+  $('#picks-window').textContent = `${when(new Date(reply.window.since * 1000).toISOString())} → ${when(new Date(reply.window.until * 1000).toISOString())}${reply.window.default ? ' · the 24 h up to the last real pick' : ''}`;
+  $('#picks-since').value = toInput(reply.window.since);
+  $('#picks-until').value = toInput(reply.window.until);
+  const ever = reply.groups.filter((g) => g.last_pick != null);
+  $('#picks-group').innerHTML = ever.map((g) => `<option value="${esc(`${g.backend ?? ''}|${g.robot ?? ''}`)}"${g.backend === p.backend && g.robot === p.robot ? ' selected' : ''}>${esc(g.group)}</option>`).join('');
+  renderPickCards(reply);
+  renderFailures(reply);
+  const q = picksQuery({ resolved: true });
+  for (const [id, view] of [['#picks-chart', 'chart'], ['#picks-table', 'table']]) {
+    const src = `/api/picks.base?view=${view}&${q}`;
+    if ($(id).getAttribute('src') !== src) $(id).setAttribute('src', src);
+  }
+  writeHash();
+}
+
+function renderPickCards(reply) {
+  const p = state.picks;
+  const ever = reply.groups.filter((g) => g.last_pick != null);
+  const isOn = (g) => g.backend === p.backend && g.robot === p.robot;
+  // WHY two sizes: a card per robot · backend that picked in this window (the answer), every other one a quiet chip
+  // with its today / last hour, so twelve sim cells never push the chart off the screen
+  const big = ever.filter((g) => g.picks || isOn(g));
+  const small = ever.filter((g) => !big.includes(g));
+  const chips = small.length ? `<div class="pick-chips"><span class="muted">No picks in this window:</span>${small.map((g) => `<button class="pick-chip" data-act="picks-group" data-backend="${esc(g.backend ?? '')}" data-robot="${esc(g.robot ?? '')}" title="Show this robot · backend (its last 24 h of picks)">
+      <span class="be be-${esc(g.backend)}">${esc(g.backend ?? '—')}</span> ${esc(g.robot ?? '—')} <span class="muted">· ${g.today} today · ${g.last_hour} last hour</span></button>`).join('')}</div>` : '';
+  $('#picks-cards').innerHTML = big.map((g) => {
+    const on = g.backend === p.backend && g.robot === p.robot;
+    const tried = g.success + g.fail;
+    const tiers = Object.entries(g.tiers || {});
+    return `<button class="card pick-card${on ? ' on' : ''}" data-act="picks-group" data-backend="${esc(g.backend ?? '')}" data-robot="${esc(g.robot ?? '')}" aria-pressed="${on}" title="Show this robot · backend below">
+      <span class="label"><span class="be be-${esc(g.backend)}">${esc(g.backend ?? '—')}</span> ${esc(g.robot ?? '—')}</span>
+      <span class="big">${g.today}<small> today</small></span>
+      <span class="line">${g.last_hour} in the last hour · last pick ${esc(when(new Date(g.last_pick * 1000).toISOString()))}</span>
+      ${g.picks ? `<ul>
+        <li><span>Rate <span class="muted">(per minute picking)</span></span><span>${num(g.per_min, 2)} /min <span class="muted">over ${g.active_min >= 90 ? `${num(g.active_min / 60, 1)} h` : `${num(g.active_min, 0)} min`}</span></span></li>
+        <li><span>Success <span class="muted">(of picks tried)</span></span><span>${pct(g.success_rate)} · ${g.success} of ${tried}</span></li>
+        <li><span>Failed · declined</span><span><span class="${g.fail ? 'bad' : ''}">${g.fail}</span> · ${g.declined}</span></li>
+        <li><span>Median cycle</span><span>${num(g.median_cycle_s, 1)} s</span></li>
+        ${tiers.length ? `<li><span>Tier</span><span>${tiers.map(([t, n]) => `<span class="tier tier-${esc(t)}">${esc(t)} ${n}</span>`).join(' ')}</span></li>` : ''}
+      </ul>` : '<span class="line muted">no picks in this window</span>'}
+    </button>`;
+  }).join('') + chips || '<p class="muted">No picks yet: a run writes them as `pick` events (data_recorder events.jsonl).</p>';
+}
+
+function renderFailures(reply) {
+  const rows = reply.failures;
+  const sel = reply.selected;
+  const missed = rows.reduce((a, r) => a + r.count, 0);
+  $('#picks-failures-body').innerHTML = !sel ? '<p class="muted pad">No picks in this window.</p>' : !rows.length
+    ? `<p class="pad">Every one of the ${sel.picks} picks succeeded.</p>`
+    : `<p class="pad muted">${missed} of ${sel.picks} picks did not succeed: ${sel.fail} failed, ${sel.declined} declined.</p>
+      <table class="fails"><thead><tr><th>Failure <span class="muted">failure_code</span></th><th>Failed at <span class="muted">stage_failed</span></th><th class="n">Picks</th><th class="n">Share</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr class="${r.outcome}"><td><i class="dot ${r.outcome}" title="${esc(r.outcome)}"></i>${esc(r.failure_code)}${r.outcome === 'declined' ? ' <span class="muted">declined</span>' : ''}</td>
+        <td>${esc(r.stage_failed ?? '—')}</td><td class="n">${r.count}</td>
+        <td class="n"><span class="share"><i style="width:${(100 * r.share).toFixed(1)}%"></i></span>${pct(r.share)}</td></tr>`).join('')}
+      </tbody></table>`;
+}
+
+function openPick(row) {
+  if (!row || !row.run_id) return;
+  state.pickWindow = { run: row.run_id, start: row.view_start, end: row.view_end,
+    label: `case ${row.case ?? '—'} · ${row.object ?? '—'} · ${row.outcome}${row.failure_code ? ` (${row.failure_code})` : ''}` };
+  if (!state.byId.has(row.run_id)) return toast(`Run ${row.run_id} is not in the run list yet: refresh the page`);
+  go('robot_viewer', { runs: [row.run_id] });
+}
+
+// the boundary between the chart and the table: a horizontal splitter (data-ui's resize.js does widths only), the
+// chart's height remembered like every panel width
+const CHART_KEY = 'robot-dashboard/picks-chart-h';
+function setChartHeight(px, save = true) {
+  const main = $('#picks-main');
+  const h = Math.round(Math.max(160, Math.min(main.clientHeight - 160, px)));
+  main.style.setProperty('--picks-chart-h', `${h}px`);
+  if (save) { try { localStorage.setItem(CHART_KEY, String(h)); } catch {} }
+}
+function wirePicks() {
+  try { const h = Number(localStorage.getItem(CHART_KEY)); if (h > 0) $('#picks-main').style.setProperty('--picks-chart-h', `${h}px`); } catch {}
+  const bar = $('#picks-hsplit');
+  let drag = null;
+  bar.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); bar.setPointerCapture(e.pointerId); drag = { y: e.clientY, h: $('#picks-chart-panel').getBoundingClientRect().height }; bar.classList.add('drag'); });
+  bar.addEventListener('pointermove', (e) => { if (drag) setChartHeight(drag.h + e.clientY - drag.y, false); });
+  bar.addEventListener('pointerup', () => { if (!drag) return; drag = null; bar.classList.remove('drag'); setChartHeight($('#picks-chart-panel').getBoundingClientRect().height); });
+  bar.addEventListener('dblclick', () => { $('#picks-main').style.removeProperty('--picks-chart-h'); try { localStorage.removeItem(CHART_KEY); } catch {} });
+  bar.addEventListener('keydown', (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setChartHeight($('#picks-chart-panel').getBoundingClientRect().height + (e.key === 'ArrowUp' ? -24 : 24)); } });
+  $('#picks-group').addEventListener('change', (e) => { const [backend, robot] = e.target.value.split('|'); Object.assign(state.picks, { backend, robot, since: '', until: '' }); loadPicks(); });
+  for (const id of ['#picks-since', '#picks-until']) {
+    $(id).addEventListener('change', () => { Object.assign(state.picks, { since: fromInput($('#picks-since').value), until: fromInput($('#picks-until').value) }); loadPicks(); });
+  }
+  const table = $('#picks-table');
+  table.addEventListener('data-views-open', (e) => { try { table.closePeek(); } catch {} openPick(e.detail.row); });
+}
+
 // ── the robot viewer ────────────────────────────────────────────────────────────────────────────────────────────
 let viewerTimer = 0;
 function scheduleViewer() { clearTimeout(viewerTimer); viewerTimer = setTimeout(loadViewer, 250); }
@@ -153,10 +281,11 @@ async function loadViewer() {
   frame.hidden = ids.length === 0;
   $('#viewer-chips').innerHTML = '';
   $('#viewer-notes').hidden = true;
+  if (state.pickWindow && ids.join(',') !== state.pickWindow.run) state.pickWindow = null;
   if (!ids.length) { $('#viewer-status').textContent = ''; state.viewerKey = ''; return; }
   const key = `${ids.join(',')}|${state.layout}`;
   refreshLayouts();
-  if (key === state.viewerKey && frame.src) { renderChips(state.viewerInfo); return; }
+  if (key === state.viewerKey && frame.src) { renderChips(state.viewerInfo); showViewerNotes(state.viewerInfo.notes); return; }
   $('#viewer-status').textContent = `building ${ids.length} run${ids.length > 1 ? 's' : ''}…`;
   const reply = await (await fetch(`/api/viewer?runs=${encodeURIComponent(ids.join(','))}&layout=${encodeURIComponent(state.layout)}`)).json();
   if (key !== `${state.selection.join(',')}|${state.layout}`) return; // the selection or layout moved on while this built
@@ -172,10 +301,17 @@ async function loadViewer() {
   frame.src = reply.viewer_url;
   renderChips(reply);
   $('#viewer-status').textContent = `${(reply.bytes / 1e6).toFixed(1)} MB · built in ${reply.build_s} s`;
-  if (reply.notes && reply.notes.length) {
-    $('#viewer-notes').hidden = false;
-    $('#viewer-notes').textContent = reply.notes.join(' · ');
-  }
+  showViewerNotes(reply.notes);
+}
+
+function showViewerNotes(notes) {
+  const all = [...(notes || [])];
+  const w = state.pickWindow;
+  // WHY a note, not a seek: the embedded Rerun web viewer opens a recording at its start and takes no time from its URL
+  // here, so the pick's window is said on the run's own timeline (0 = its first chunk) for the time panel
+  if (w) all.unshift(`Pick: ${w.label} · ${w.start.toFixed(1)}–${w.end.toFixed(1)} s on this run's timeline (t). The viewer opens at 0 s: drag the time panel to ${w.start.toFixed(1)} s.`);
+  $('#viewer-notes').hidden = !all.length;
+  $('#viewer-notes').textContent = all.join(' · ');
 }
 
 function renderChips(reply) {
@@ -374,6 +510,9 @@ document.addEventListener('click', (event) => {
   const act = target.dataset.act;
   if (act === 'filter') { event.preventDefault(); filterRuns(target.dataset.query, { today: !!target.dataset.today }); }
   else if (act === 'go') go(target.dataset.page);
+  // a quiet chip (no picks in this window) opens that group's own last 24 h; a card keeps the window
+  else if (act === 'picks-group') { Object.assign(state.picks, { backend: target.dataset.backend, robot: target.dataset.robot }, target.classList.contains('pick-chip') ? { since: '', until: '' } : {}); loadPicks(); }
+  else if (act === 'picks-default') { Object.assign(state.picks, { since: '', until: '' }); loadPicks(); }
   else if (act === 'view-run') go(state.defaultRunView, { runs: [target.dataset.id] });
   else if (act === 'open-in-rerun') openInRerun(state.selection);
   else if (act === 'open-in-foxglove') openInFoxglove(state.selection);
@@ -523,7 +662,11 @@ async function start() {
     setSelection(add ? [...state.selection.filter((x) => x !== id), id] : [id], { push: true });
   });
   list.addEventListener('pointerdown', (e) => { state.lastClickAdds = e.ctrlKey || e.metaKey || e.shiftKey; }, true);
-  const { page, runs } = readHash();
+  wirePicks();
+  const { page, runs, params } = readHash();
+  for (const k of ['backend', 'robot', 'since', 'until']) state.picks[k] = params.get(k) || '';
+  const t = /^([\d.]+)-([\d.]+)$/.exec(params.get('t') || '');
+  if (t && runs.length === 1) state.pickWindow = { run: runs[0], start: Number(t[1]), end: Number(t[2]), label: 'from the link' };
   list.addEventListener('data-views-render', () => {
     if (runs.length) setSelection(runs, { push: true });
     go(page);

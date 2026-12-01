@@ -132,3 +132,66 @@ kbd { font: 11px/16px var(--dv-mono, ui-monospace, monospace); padding: 0 4px; b
 .sources-list li .k { flex: none; padding: 0 6px; border-radius: 4px; background: var(--dv-subtle); color: var(--dv-muted); }
 .sources-list li .p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--dv-mono, monospace); }
 .sources-list li button { margin-left: auto; flex: none; }
+
+/* Picks: one calm answer per robot · backend (real first), then picks per hour | the failures, and every pick.
+   Amber and red only for problems (a failed pick, a yellow or red tier); everything else is the kit's neutral ink. */
+.shell[data-page="picks"] .runlist, .shell[data-page="picks"] > .dv-splitter { display: none; }
+/* WHY set here, scoped to the page: data-ui's chart resolves `var(--data-bad)` etc. from the element's own computed
+   tokens, so the Outcome / Tier colours follow the theme; the rest of the dashboard keeps the kit's defaults */
+#page-picks { --data-good: #1a8a5a; --data-bad: #c2372d; --data-warn: #b7790a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #page-picks { --data-good: #4cc38a; --data-bad: #f07167; --data-warn: #e0a43a; } }
+:root[data-theme="dark"] #page-picks { --data-good: #4cc38a; --data-bad: #f07167; --data-warn: #e0a43a; }
+#page-picks { overflow: hidden; padding: 14px 18px 12px; gap: 12px; }
+#page-picks h1 { margin: 0; font-size: 18px; font-weight: 650; }
+#page-picks h2 { margin: 0; font-size: 13px; font-weight: 650; }
+.picks-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.picks-title { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; min-width: 0; }
+.picks-title .sub { color: var(--dv-muted); }
+.picks-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; color: var(--dv-muted); }
+.picks-controls label { display: inline-flex; align-items: center; gap: 6px; }
+.picks-controls select, .picks-controls input { font: inherit; font-size: 12px; color: var(--dv-fg); background: var(--dv-bg); border: 1px solid var(--dv-border);
+  border-radius: 6px; padding: 2px 6px; color-scheme: inherit; }
+.picks-status { font-variant-numeric: tabular-nums; }
+.picks-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 10px; flex: none; max-height: 40vh; overflow: auto; }
+.pick-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.pick-chip { font: inherit; font-size: 12px; color: inherit; background: var(--dv-bg); border: 1px solid var(--dv-border); border-radius: 999px; padding: 1px 10px 1px 4px; cursor: pointer; }
+.pick-chip:hover, .pick-chip:focus-visible { background: var(--dv-hover); }
+.pick-chip .be { display: inline-block; padding: 0 6px; border-radius: 999px; background: var(--dv-subtle); font-weight: 600; }
+.pick-card { padding: 10px 14px; gap: 4px; }
+.pick-card.on { border-color: var(--dv-accent); box-shadow: inset 0 0 0 1px var(--dv-accent); }
+.pick-card .big small { font-size: 13px; font-weight: 450; color: var(--dv-muted); }
+.pick-card .be { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--dv-subtle); color: var(--dv-fg); font-weight: 600; }
+.pick-card .be-real { background: var(--dv-accent-bg); }
+.pick-card .bad, .fails .bad { color: var(--data-bad); font-weight: 600; }
+.tier { padding: 0 5px; border-radius: 4px; background: var(--dv-subtle); }
+.tier-yellow { color: var(--data-warn); } .tier-red { color: var(--data-bad); }
+.picks-body { flex: 1 1 auto; min-height: 0; display: flex; gap: 0; }
+.picks-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.picks-panel { border: 1px solid var(--dv-border); border-radius: var(--dv-card-radius, 10px); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.picks-panel .panel-head, .picks-failures .panel-head { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px 4px; flex-wrap: wrap; }
+.panel-head .muted { font-size: 12px; }
+.picks-chart { flex: none; height: var(--picks-chart-h, 300px); }
+.picks-chart data-views { flex: 1 1 auto; min-height: 0; --data-height: 100%; padding: 0 8px 6px; }
+.picks-table { flex: 1 1 auto; }
+.picks-table data-views { flex: 1 1 auto; min-height: 0; --data-height: 100%; padding: 0 8px 6px; overflow: auto; }
+.hsplit { flex: none; height: 10px; cursor: row-resize; position: relative; }
+.hsplit::after { content: ""; position: absolute; left: 45%; right: 45%; top: 4px; height: 2px; border-radius: 1px; background: var(--dv-border); }
+.hsplit:hover::after, .hsplit.drag::after, .hsplit:focus-visible::after { background: var(--dv-accent); left: 0; right: 0; }
+.picks-failures { position: relative; flex: none; width: var(--data-panel-width, 380px); min-width: 0; margin-left: 10px; border: 1px solid var(--dv-border);
+  border-radius: var(--dv-card-radius, 10px); overflow: auto; }
+.picks-failures .pad { margin: 4px 12px 8px; font-size: 12px; }
+.fails { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.fails th { text-align: left; font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--dv-rule); }
+.fails th .muted { font-weight: 450; font-family: var(--dv-mono, monospace); font-size: 11px; }
+.fails td { padding: 4px 8px; border-bottom: 1px solid var(--dv-rule); }
+.fails .n { text-align: right; white-space: nowrap; }
+.fails .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--dv-muted); }
+.fails .dot.fail { background: var(--data-bad); }
+.share { display: inline-block; width: 48px; height: 6px; margin-right: 6px; border-radius: 3px; background: var(--dv-subtle); overflow: hidden; vertical-align: middle; }
+.share i { display: block; height: 100%; background: var(--dv-muted); }
+@media (max-width: 900px) {
+  #page-picks { overflow: auto; }
+  .picks-body { flex-direction: column; flex: none; }
+  .picks-failures { width: auto; margin: 10px 0 0; }
+  .picks-table { min-height: 420px; }
+}

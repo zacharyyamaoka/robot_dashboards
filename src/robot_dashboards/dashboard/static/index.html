@@ -27,6 +27,36 @@
   </aside>
   <main id="main" class="main">
     <section class="page" data-page="home" id="page-home" aria-label="Home"></section>
+    <section class="page" data-page="picks" id="page-picks" aria-label="Picks" hidden>
+      <header class="picks-head">
+        <div class="picks-title"><h1>Picks</h1><span class="sub" id="picks-window"></span></div>
+        <div class="picks-controls">
+          <label>Robot · backend <select id="picks-group" class="dv-input"></select></label>
+          <label>From <input type="datetime-local" id="picks-since" step="60"></label>
+          <label>To <input type="datetime-local" id="picks-until" step="60"></label>
+          <button type="button" class="dv-btn" data-act="picks-default" title="The 24 h up to the last real pick">Last 24 h of activity</button>
+          <span class="muted picks-status" id="picks-status"></span>
+        </div>
+      </header>
+      <div class="picks-cards" id="picks-cards"></div>
+      <div class="picks-body">
+        <div class="picks-main" id="picks-main">
+          <div class="picks-panel picks-chart" id="picks-chart-panel">
+            <div class="panel-head"><h2>Picks per hour</h2><span class="muted">stacked by outcome or by tier (the tabs) · linear / log in Encode ▸ y</span></div>
+            <data-views id="picks-chart" views="tabs" toolbar="compact" no-url status="off" aria-label="Picks per hour"></data-views>
+          </div>
+          <div class="hsplit" id="picks-hsplit" role="separator" aria-orientation="horizontal" aria-label="Resize the chart" tabindex="0" title="Drag to resize · double-click to reset"></div>
+          <div class="picks-panel picks-table">
+            <div class="panel-head"><h2>Every pick</h2><span class="muted">click a pick to open its run in the viewer at that pick</span></div>
+            <data-views id="picks-table" view="Picks" toolbar="bar" views="off" no-url status="off" aria-label="Picks"></data-views>
+          </div>
+        </div>
+        <aside class="picks-failures" id="picks-failures" data-resizable="left" data-resizable-min="240" data-resizable-max="900" data-resizable-key="robot-dashboard/picks-failures" aria-label="Failure breakdown">
+          <div class="panel-head"><h2>Why picks did not succeed</h2></div>
+          <div id="picks-failures-body"></div>
+        </aside>
+      </div>
+    </section>
     <section class="page" data-page="robot_viewer" id="page-robot_viewer" aria-label="Robot viewer" hidden>
       <header class="viewer-head">
         <div class="viewer-title">

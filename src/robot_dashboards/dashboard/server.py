@@ -8,6 +8,9 @@ Endpoints (127.0.0.1 only; standard library HTTP):
     GET  /                               the shell (static/index.html): rail, run list, the view, Ctrl+K
     GET  /api/runs.base, /api/runs.json  the run list as a data-ui .base and its rows (catalog.rows)
     GET  /api/views.json                 the rail (views.VIEWS)
+    GET  /api/picks.json?since=&until=&backend=&robot=   every pick in the window (picks.report): groups, hours,
+                                         failures, rows, build_s; since/until epoch s or ISO, default the last 24 h of real
+    GET  /api/picks.base?view=table|chart&…   the .base the Picks view's data-ui table / chart load (data: picks.json?…)
     GET  /api/layouts?runs=a,b           every layout (standard, use-case, custom), each ready or with the reason it can't
     GET  /api/viewer?runs=a,b&layout=k   draws that layout (default: the composed robot viewer) -> {rrd, viewer_url, notes}
     GET  /api/foxglove?runs=a&layout=k   writes the Foxglove layout JSON for one run -> {layout, mcaps, argv}
@@ -46,7 +49,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from data_recorder import runs as recorder
 
 from robot_dashboards import layouts
-from robot_dashboards.dashboard import catalog, render, views
+from robot_dashboards.dashboard import catalog, picks, render, views
 from robot_dashboards.robot_viewer.serve import _free_port, _rerun
 
 STATIC = Path(__file__).parent / "static"
@@ -327,6 +330,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if route == "/api/views.json":
                 return self._json({"views": views.as_json(), "default_run_view": views.DEFAULT_RUN_VIEW,
                                    "roots": [str(r) for r in self.app.roots]})  # fmt: skip
+            if route == "/api/picks.json":
+                one = lambda k: (query.get(k) or [None])[0]  # noqa: E731
+                return self._json(picks.report(self.app.roots, since=one("since"), until=one("until"),
+                                               backend=one("backend"), robot=one("robot")))  # fmt: skip
+            if route == "/api/picks.base":
+                view = (query.get("view") or ["table"])[0]
+                rest = "&".join(f"{k}={quote(v[0], safe='')}" for k, v in query.items() if k != "view" and v)
+                return self._send(200, picks.base(rest, view).encode(), "text/yaml")
             if route == "/api/layouts":
                 ids = [i for part in query.get("runs", []) for i in part.split(",") if i]
                 info = layouts.inputs_of(catalog.selection_of(ids, self.app.roots)) if ids else None
@@ -450,6 +461,7 @@ def start(roots: list[Path] | None = None, *, host: str = "127.0.0.1", port: int
         raise OSError(f"no free port among {candidates}: {last}")
     app.port = int(app.server.server_address[1])
     threading.Thread(target=app.server.serve_forever, daemon=True).start()
+    picks.warm(app.roots)  # the Picks view's per-run cache, filled while the page loads (picks.warm's WHY)
     if lichtblick_home is not False:
         from robot_dashboards import lichtblick
 

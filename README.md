@@ -78,7 +78,7 @@ robot-dashboard serve --root /tmp/runs   # another root; --port, --no-browser
 
 A side-rail shell over data_recorder's run/1 folders (one folder per run: `run.json` + MCAP, written by
 `data_recorder.runs.record()`; contract `/home/bam/data_recorder/docs/RUN_FOLDER.md`). **Home** says what the robots did
-today (runs, faults, storage by kind). **Runs** is data-ui's table with tag facets. The **robot viewer**, the default
+today (runs, faults, storage by kind). **Runs** is data-ui's table with tag facets. **Picks** reads every run's `pick` events (events.jsonl and run.json only, cached per run; `GET /api/picks.json?since=&until=&backend=&robot=`, `dashboard/picks.py`): a card per robot · backend, real first and never mixed with sim (today, last hour, picks per minute of active time, success of picks tried, median cycle), picks per hour by outcome or tier (data-ui's chart), failure_code × stage_failed with share, and every pick in data-ui's table; a click opens the run in the viewer with the pick's window on its timeline. The **robot viewer**, the default
 per-run view, embeds the composed robot viewer below over the selected runs, one source per run, coloured by backend.
 **Ctrl+K** reaches any run, view or action. **Open in Rerun** opens the same page in the native viewer. The selection
 is in the URL (`#robot_viewer?runs=<id>,<id>`). Add a view with one `View(...)` in `dashboard/views.py` plus its page in
