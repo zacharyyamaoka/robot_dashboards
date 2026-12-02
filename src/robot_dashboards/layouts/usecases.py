@@ -147,6 +147,8 @@ MISSING = {
     "detection_3d": "needs PointCloud, Detection3DArray, CameraInfo topics",
     "rgbd_camera": "needs rgb/depth Image + CameraInfo topics (camera frames live in media/*.mp4)",
     "felt_vs_seen_plane": "needs touch-probe contacts + a depth camera's cloud of one surface (bed_compare in the hand-eye box builds them)",
+    "hand_eye_calibration": "needs a hand-eye calibration's stops (marker corners found and reprojected per stop, the "
+    "fitted camera, the arm's link poses), not one run's topics (the hand-eye box's calibration tool builds them)",
     "homing_repeatability": "needs the robot's homing history, not one run (robot_diagnostics stock.homing's log; examples/homing/bam_fb_homing.py)",
     "sim2real_pendulum": "needs a Dataset adapter: servo_state + link_angle + imu streams per backend",
     "sim2real_five_bar": "needs a Dataset adapter: servo_state + tool streams per backend",
