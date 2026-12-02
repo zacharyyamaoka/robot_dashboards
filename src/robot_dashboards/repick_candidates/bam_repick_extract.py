@@ -21,6 +21,7 @@ solutions"): the planner is configured by ~60 flags and a dozen calibration file
 
 from __future__ import annotations
 
+import inspect
 import json
 import math
 import sys
@@ -196,9 +197,14 @@ def solutions_of(planner_, look, area_, call) -> list[dict]:
     belt = area_.belt
     neighbours, surface = repick._keep_out_context(planner_, look)
     out = []
+    # WHY: bam_rack_twin's full_arm_ik (2026-12-01) snaps the claw by default and keys its kinematic checks by IKCheck records; this
+    # stays raw unless the call asks (call["snap"]), and every check is a plain {"ok", "why", ...} dict keyed by its name, as before
+    kw = {"snap": bool(call.get("snap", False))} if "snap" in inspect.signature(fp.solve_all).parameters else {}
     for solution in fp.solve_all(planner_.bench, call["tcp"], call["psi"], call["theta"], claw_yaw_deg=planner_.claw_yaw_deg,
-                                 j1=planner_.j1_hold if planner_.hold else None, tilt=1.0, limits=planner_.limits):
-        checks = dict(solution.checks)
+                                 j1=planner_.j1_hold if planner_.hold else None, tilt=1.0, limits=planner_.limits, **kw):
+        checks = {getattr(name, "value", name): (check.as_dict() if hasattr(check, "as_dict") else check)
+                  for name, check in solution.checks.items()}
+        psi = getattr(solution, "psi", call["psi"])  # a snapped solution's own yaw (target + 180 deg)
         pose_ = solution.pose
         if pose_ is None:
             checks["floor"] = {"ok": None, "why": "no pose"}
@@ -210,8 +216,8 @@ def solutions_of(planner_, look, area_, call) -> list[dict]:
                                "why": f"grasp centre {1e3 * above:.1f} mm over the belt (floor {1e3 * fp.FLOOR_CLEAR_M:.0f} mm)"}
             if neighbours:
                 try:
-                    keep, _ = repick.judge_keep_out(planner_, look, pose_, call["psi"], solution.family,
-                                                    repick.opening_frame(call["psi"])[0], surface, belt, neighbours)
+                    keep, _ = repick.judge_keep_out(planner_, look, pose_, psi, solution.family,
+                                                    repick.opening_frame(psi)[0], surface, belt, neighbours)
                     checks["neighbour_keep_out"] = {"ok": bool(keep["min_mm"] >= 0.0),
                                                     "why": f"{keep['min_mm']:.1f} mm from {keep.get('item')}'s keep-out"}
                 except repick.PlanRefused as error:
