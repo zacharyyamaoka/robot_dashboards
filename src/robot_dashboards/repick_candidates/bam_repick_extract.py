@@ -75,6 +75,19 @@ def replay_argv(run: Path, out: Path) -> list[str]:
 
 
 def extract(run: Path, out_dir: Path) -> dict:
+    """``capture`` then ``write``: candidates.json + candidates.npz in ``out_dir``."""
+
+    started = time.monotonic()
+    captured = capture(run, out_dir)
+    return write(run, out_dir, captured, seconds=time.monotonic() - started)
+
+
+def capture(run: Path, out_dir: Path, *, preflight: bool = True) -> dict:
+    """Replay the run up to its static preflight and return what the planner had there: ``planner``, ``looker``, ``background``,
+    ``camera``, ``area``, ``look``, and (``preflight``) the preflight's ``record`` and every judged ``targets``. ``preflight=False`` stops
+    BEFORE the preflight plans (seconds instead of ~90 s): the planner and the look, for a caller that solves targets itself (the Viser
+    pick IK debugger, bam_ws bam_rack_twin.pick_ik)."""
+
     from bam_rack_twin.hardware import full_arm_pan as fp
     from bam_rack_twin.hardware import pick_loop_v1, preflight_static, repick
 
@@ -148,6 +161,10 @@ def extract(run: Path, out_dir: Path) -> dict:
         try:
             with fp.belt_frame(area.belt):
                 look = looker(background["colour"], background["depth_m"], background, background["intrinsics"], pose, area)
+            if not preflight:
+                captured.update(planner=planner, looker=looker, background=background, camera=pose, area=area, look=look, record=None,
+                                targets=[])
+                raise _Captured
             record = original_preflight(planner, setup, looker, background, pose, area, **{**kwargs, "write": None})
         finally:
             repick._plan_in_family = original_in_family
@@ -157,38 +174,7 @@ def extract(run: Path, out_dir: Path) -> dict:
                         targets=targets)
         raise _Captured
 
-    def solutions_of(planner_, look, area_, call) -> list[dict]:
-        """full_arm_pan.solve_all at the planner's own call (its target, yaw, claw, J1 rule), judged by the planner's limits, plus the
-        planner's scene rules that judge a pose alone: the floor clearance and the neighbour keep-out (repick.judge_keep_out)."""
-
-        belt = area_.belt
-        neighbours, surface = repick._keep_out_context(planner_, look)
-        out = []
-        for solution in fp.solve_all(planner_.bench, call["tcp"], call["psi"], call["theta"], claw_yaw_deg=planner_.claw_yaw_deg,
-                                     j1=planner_.j1_hold if planner_.hold else None, tilt=1.0, limits=planner_.limits):
-            checks = dict(solution.checks)
-            pose_ = solution.pose
-            if pose_ is None:
-                checks["floor"] = {"ok": None, "why": "no pose"}
-                if neighbours:
-                    checks["neighbour_keep_out"] = {"ok": None, "why": "no pose"}
-            else:
-                above = belt.above(pose_.tcp)
-                checks["floor"] = {"ok": bool(above >= fp.FLOOR_CLEAR_M - 5e-4),
-                                   "why": f"grasp centre {1e3 * above:.1f} mm over the belt (floor {1e3 * fp.FLOOR_CLEAR_M:.0f} mm)"}
-                if neighbours:
-                    try:
-                        keep, _ = repick.judge_keep_out(planner_, look, pose_, call["psi"], solution.family,
-                                                        repick.opening_frame(call["psi"])[0], surface, belt, neighbours)
-                        checks["neighbour_keep_out"] = {"ok": bool(keep["min_mm"] >= 0.0),
-                                                        "why": f"{keep['min_mm']:.1f} mm from {keep.get('item')}'s keep-out"}
-                    except repick.PlanRefused as error:
-                        checks["neighbour_keep_out"] = {"ok": None, "why": str(error)[:160]}
-            out.append({"solution": solution, "checks": checks})
-        return out
-
     preflight_static.run_preflight = run_preflight
-    started = time.monotonic()
     try:
         pick_loop_v1.main(replay_argv(run, replay))
     except _Captured:
@@ -197,7 +183,41 @@ def extract(run: Path, out_dir: Path) -> dict:
         preflight_static.run_preflight = original_preflight
     if not captured:
         raise SystemExit(f"{run}: the replay never reached the static preflight (see {replay}/pick_loop.json)")
-    return write(run, out_dir, captured, seconds=time.monotonic() - started)
+    return captured
+
+
+def solutions_of(planner_, look, area_, call) -> list[dict]:
+    """full_arm_pan.solve_all at the planner's own call (its target, yaw, claw, J1 rule), judged by the planner's limits, plus the
+    planner's scene rules that judge a pose alone: the floor clearance and the neighbour keep-out (repick.judge_keep_out)."""
+
+    from bam_rack_twin.hardware import full_arm_pan as fp
+    from bam_rack_twin.hardware import repick
+
+    belt = area_.belt
+    neighbours, surface = repick._keep_out_context(planner_, look)
+    out = []
+    for solution in fp.solve_all(planner_.bench, call["tcp"], call["psi"], call["theta"], claw_yaw_deg=planner_.claw_yaw_deg,
+                                 j1=planner_.j1_hold if planner_.hold else None, tilt=1.0, limits=planner_.limits):
+        checks = dict(solution.checks)
+        pose_ = solution.pose
+        if pose_ is None:
+            checks["floor"] = {"ok": None, "why": "no pose"}
+            if neighbours:
+                checks["neighbour_keep_out"] = {"ok": None, "why": "no pose"}
+        else:
+            above = belt.above(pose_.tcp)
+            checks["floor"] = {"ok": bool(above >= fp.FLOOR_CLEAR_M - 5e-4),
+                               "why": f"grasp centre {1e3 * above:.1f} mm over the belt (floor {1e3 * fp.FLOOR_CLEAR_M:.0f} mm)"}
+            if neighbours:
+                try:
+                    keep, _ = repick.judge_keep_out(planner_, look, pose_, call["psi"], solution.family,
+                                                    repick.opening_frame(call["psi"])[0], surface, belt, neighbours)
+                    checks["neighbour_keep_out"] = {"ok": bool(keep["min_mm"] >= 0.0),
+                                                    "why": f"{keep['min_mm']:.1f} mm from {keep.get('item')}'s keep-out"}
+                except repick.PlanRefused as error:
+                    checks["neighbour_keep_out"] = {"ok": None, "why": str(error)[:160]}
+        out.append({"solution": solution, "checks": checks})
+    return out
 
 
 def _bodies(silhouette) -> list[int]:
@@ -272,18 +292,7 @@ def write(run: Path, out_dir: Path, captured: dict, *, seconds: float) -> dict:
 
     planner, look, area, camera, background = (captured[k] for k in ("planner", "look", "area", "camera", "background"))
     silhouette = captured["looker"].silhouette
-    cad = silhouette.cad
-    model = cad.model
-    plane = cad.plane
-    # mujoco world -> plane frame (ArmSilhouette.points' projection) -> base_link (full_arm_pan.plane_to_base)
-    world_to_plane = np.eye(4)
-    axes = np.vstack([np.asarray(plane.xhat, float), np.asarray(plane.yhat, float), np.asarray(plane.zhat, float)])
-    world_to_plane[:3, :3] = axes
-    world_to_plane[:3, 3] = -axes @ np.asarray(plane.origin, float)
-    plane_to_base = np.eye(4)
-    plane_to_base[:3, :3] = fp.B2P.T
-    plane_to_base[:3, 3] = fp.PLANE_ORIGIN_IN_BASE_M
-    world_to_base = plane_to_base @ world_to_plane
+    world_to_base = world_to_base_of(silhouette)
 
     def base(point) -> list[float]:
         return [float(v) for v in fp.plane_to_base(np.asarray(point, float))]
@@ -453,6 +462,23 @@ def write(run: Path, out_dir: Path, captured: dict, *, seconds: float) -> dict:
     (out_dir / "candidates.json").write_text(json.dumps(_jsonable(out), indent=1) + "\n")
     np.savez_compressed(out_dir / "candidates.npz", **arrays)
     return out
+
+
+def world_to_base_of(silhouette) -> np.ndarray:
+    """The 4x4 from the look's MuJoCo world to base_link: mujoco world -> plane frame (ArmSilhouette.points' projection) -> base_link
+    (full_arm_pan.plane_to_base)."""
+
+    from bam_rack_twin.hardware import full_arm_pan as fp
+
+    plane = silhouette.cad.plane
+    world_to_plane = np.eye(4)
+    axes = np.vstack([np.asarray(plane.xhat, float), np.asarray(plane.yhat, float), np.asarray(plane.zhat, float)])
+    world_to_plane[:3, :3] = axes
+    world_to_plane[:3, 3] = -axes @ np.asarray(plane.origin, float)
+    plane_to_base = np.eye(4)
+    plane_to_base[:3, :3] = fp.B2P.T
+    plane_to_base[:3, 3] = fp.PLANE_ORIGIN_IN_BASE_M
+    return plane_to_base @ world_to_plane
 
 
 def _body_frame(silhouette, name: str) -> np.ndarray:
