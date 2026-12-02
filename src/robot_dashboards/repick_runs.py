@@ -1,6 +1,7 @@
 """Real repick sessions in Rerun, on the pick_and_lift layout: one line from a run folder to a web viewer.
 
     python -m robot_dashboards.repick_runs <run folder> [<run folder> ...] [--rebuild] [--no-serve] [--web-port N]
+    python -m robot_dashboards.repick_runs <run folder> --clip <cycle> [--clip <cycle> ...] --out <folder>   # one attempt each
 
 Each run folder (``pick_loop_v1 --robot full_arm --mode repick``) is recorded by data_recorder's own reader
 (``data_recorder.adapters.repick``: schema data-recorder/1, domain ``real``) into ``<run folder>/run.rrd`` with the
@@ -74,6 +75,59 @@ def build(folder: Path, rebuild: bool = False) -> Path:
     return out
 
 
+BEFORE_DESCENT_S, AFTER_LIFT_S = 5.0, 3.0
+
+
+def attempt_window(cycle) -> tuple[float, float, float]:
+    """(start, end, close) plant seconds of one attempt (a data_recorder ``repick.Cycle``): from 5 s before the descent to 3 s
+    after the lift, and the end of the grasp hold (``close_time`` refines it from the claw's gap). The cycle's look, plan and
+    card stay in at their own times even when earlier (``repick.convert(window=...)`` keeps a cut cycle's context)."""
+    legs = [(str(leg.get("name", "")), float(leg["t0"]), float(leg.get("t1", leg["t0"]))) for leg in cycle.row.get("legs") or ()
+            if "t0" in leg]
+    descent = next((leg for leg in legs if "->grasp" in leg[0]), None)
+    lift = next((leg for leg in legs if leg[0].startswith("grasp->")), None)
+    hold = next((leg for leg in legs if leg[0].startswith("grasp ") and "hold" in leg[0]), None)
+    if descent is None:
+        raise ValueError(f"cycle {cycle.number}: no descent leg (->grasp) in attempts.jsonl")
+    start = descent[1] - BEFORE_DESCENT_S
+    close = (hold or descent)[2]
+    return start, max((lift or hold or descent)[2] + AFTER_LIFT_S, close + 1.0), close
+
+
+def close_time(run, cycle) -> float:
+    """The moment the claw closed in this attempt: the measured pad gap's first "closed" after the descent began."""
+    from data_recorder.adapters import repick
+
+    _, _, fallback = attempt_window(cycle)
+    descent = next((float(leg["t0"]) for leg in cycle.row.get("legs") or () if "->grasp" in str(leg.get("name", ""))), cycle.start)
+    gap = run.devices.get((repick.ROLE_DEVICE["CLAW"], "gap", "measured"))
+    if gap is not None:
+        for t, state in repick.claw_states(gap):
+            if descent <= t <= cycle.end and state == "closed":
+                return t
+    return fallback
+
+
+def clip(folder: Path, cycle_number: int, out_dir: Path, rebuild: bool = False) -> dict:
+    """One attempt of a repick run as its own short ``.rrd`` in ``out_dir`` (``<run>_c<NNN>.rrd``, the pick_and_lift layout on
+    the attempt's span), and {path, start, end, close} in plant seconds (the recording's ``t``)."""
+    from data_recorder.adapters import repick
+
+    run = repick.read(folder)
+    cycle = next((c for c in run.cycles if c.number == cycle_number), None)
+    if cycle is None:
+        raise ValueError(f"{folder.name}: no cycle {cycle_number}")
+    start, end, _ = attempt_window(cycle)
+    close = close_time(run, cycle)
+    out = Path(out_dir) / f"{folder.name}_c{cycle_number:03d}.rrd"
+    if rebuild or not out.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        partial = out.with_name(out.stem + ".partial.rrd")
+        repick.convert(folder, partial, profile=False, blueprint=_layout((start, end)), window=(start, end))
+        partial.replace(out)
+    return {"path": str(out), "start": start, "end": end, "close": close}
+
+
 def _span(folder: Path) -> tuple[float, float] | None:
     from data_recorder.adapters import repick
 
@@ -85,7 +139,12 @@ def _span(folder: Path) -> tuple[float, float] | None:
 
 
 def serve(paths: list[Path], web_port: int | None = None) -> tuple[subprocess.Popen, str]:
-    """One Rerun web viewer on 127.0.0.1 over ``paths``, detached; (process, URL)."""
+    """One Rerun web viewer on 127.0.0.1 over ``paths``, detached; (process, URL).
+
+    WARNING, measured 2026-12-02 on Rerun 0.40.0: a ``--serve-web`` given .rrd files keeps one tokio worker spinning once the
+    files are loaded, with no viewer connected (87 % of a core over 30 s; the same command without files idles at 0). Four of
+    these ran 17-20 h at a full core each. Stop it (``kill <pid>``, printed) when done; for links that must stay clickable,
+    serve the .rrd as a static file to the web viewer's ``?url=`` instead (sppm_agent docs/rerun_moment/)."""
     rerun = Path(sys.executable).with_name("rerun")
     web_port, grpc_port = web_port or _free_port(), _free_port()
     log_path = Path.home() / ".cache" / "robot_dashboards" / "repick_viewer.log"
@@ -114,7 +173,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rebuild", action="store_true", help="rewrite run.rrd even when it is newer than the run's files")
     parser.add_argument("--no-serve", action="store_true", help="only write the .rrd files")
     parser.add_argument("--web-port", type=int, default=None, help="the web viewer's port (default: a free one)")
+    parser.add_argument("--clip", type=int, action="append", metavar="CYCLE",
+                        help="write only this attempt (repeatable) as <run>_c<NNN>.rrd in --out, print one JSON line each "
+                             "(path, start, end, close: plant seconds on t), never serve")
+    parser.add_argument("--out", type=Path, default=None, help="with --clip: the folder for the attempt recordings")
     args = parser.parse_args(argv)
+    if args.clip:
+        import json
+
+        if args.out is None or len(args.runs) != 1:
+            parser.error("--clip needs one run folder and --out")
+        folder = args.runs[0].expanduser().resolve()
+        for number in args.clip:
+            try:
+                print(json.dumps({"run": folder.name, "cycle": number, **clip(folder, number, args.out, args.rebuild)}), flush=True)
+            except (OSError, ValueError, KeyError) as error:
+                print(json.dumps({"run": folder.name, "cycle": number, "error": str(error)}), flush=True)
+        return 0
     paths = []
     for folder in args.runs:
         folder = folder.expanduser().resolve()
