@@ -87,12 +87,12 @@ def _span(folder: Path) -> tuple[float, float] | None:
 def serve(paths: list[Path], web_port: int | None = None) -> tuple[subprocess.Popen, str]:
     """One Rerun web viewer on 127.0.0.1 over ``paths``, detached; (process, URL)."""
     rerun = Path(sys.executable).with_name("rerun")
-    web_port = web_port or _free_port()
+    web_port, grpc_port = web_port or _free_port(), _free_port()
     log_path = Path.home() / ".cache" / "robot_dashboards" / "repick_viewer.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = open(log_path, "ab")  # noqa: SIM115 - the child owns it
     process = subprocess.Popen([str(rerun), "--serve-web", "--bind", "127.0.0.1", "--web-viewer-port", str(web_port),
-                                "--port", str(_free_port()), *map(str, paths)],
+                                "--port", str(grpc_port), *map(str, paths)],
                                stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)  # fmt: skip
     deadline = time.monotonic() + 60.0
     while time.monotonic() < deadline:
@@ -102,7 +102,10 @@ def serve(paths: list[Path], web_port: int | None = None) -> tuple[subprocess.Po
         if process.poll() is not None:
             raise RuntimeError(f"rerun exited ({process.returncode}); see {log_path}")
         time.sleep(0.25)
-    return process, f"http://127.0.0.1:{web_port}/"
+    # WHY the url= parameter: the served page alone opens empty; it connects to the gRPC proxy holding the recordings
+    from data_recorder.schema import viewer_url
+
+    return process, viewer_url(grpc_port, web_port)
 
 
 def main(argv: list[str] | None = None) -> int:
