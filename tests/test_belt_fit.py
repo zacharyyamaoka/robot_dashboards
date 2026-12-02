@@ -4,6 +4,7 @@ dashboards; the touch-off dashboard draws the arm's CAD, a sideways approach and
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import shutil
@@ -12,6 +13,7 @@ import struct
 import numpy as np
 import pytest
 import rerun as rr
+from robot_msgs.geometry import Transform, TransformStamped, Vector3
 from robot_msgs.sensor import PointCloud
 from robot_msgs.std import Header, Metrics
 
@@ -252,3 +254,61 @@ def test_touch_off_draws_a_sideways_touch(tmp_path):
     rec.flush()
     rec.disconnect()
     assert (tmp_path / "sideways.rrd").stat().st_size > 1000
+
+
+# ── framing a record that is not the sample (the first real record, 2026-12-02) ────────────────────────────────────
+
+
+def _at(xyz) -> TransformStamped:
+    return TransformStamped(transform=Transform(translation=Vector3(*map(float, xyz))))
+
+
+def test_the_sample_keeps_its_tuned_view(sample):
+    _, m = sample
+    view = bf.framing(**m)
+    assert view.far[0] == pytest.approx((1.10, -0.60, 0.52), abs=1e-3)
+    assert view.far[1] == pytest.approx((0.31, 0.06, 0.10), abs=1e-3)
+    assert view.cross[0] == bf.CROSS_RANGE[0] and view.cross[1] >= bf.CROSS_RANGE[1]
+    assert view.profile == bf.PROFILE_RANGE
+    assert bf.blueprint(0) is not None and bf.blueprint(0, view) is not None
+
+
+def test_a_belt_under_the_drawing_stays_in_every_chart_and_the_eye_looks_from_the_side_away_from_the_arm(sample):
+    """The real record: the measured belt sits mm under the planner's drawing and the arm stands on the other side of
+    the belt from the sample's. The tuned ranges cut the touch line off and the tuned eye looked at an empty corner."""
+    ev, _ = sample
+    x, y, z = ev.cad["ref_xyz_m"]
+    raised = dataclasses.replace(ev, cad={**ev.cad, "ref_xyz_m": [x, y, z + 0.012]})     # the drawing 12 mm too high
+    m = raised.to_fit_messages()
+    frame = bm.Frame.from_cad(raised.cad)
+    m["arm_pose"] = [_at(frame.xyz(0.0, 0.35, 0.6))]                                  # the arm on the +a side
+    view = bf.framing(**m)
+    touch_h_mm = frame.ta(np.asarray(m["touches"].points)[np.asarray(m["touches"].channels["surface"]) == 0])[2] * 1e3
+    assert view.cross[0] <= touch_h_mm.min() - 1.0 and view.along[0] <= touch_h_mm.min() - 1.0
+    assert frame.ta(np.asarray(view.far[0]))[1] < -0.5                                # beyond the far rail from the arm
+    _, a_target, _ = frame.ta(np.asarray(view.close[1]))
+    touch_a = frame.ta(np.asarray(m["touches"].points)[np.asarray(m["touches"].channels["surface"]) == 0])[1]
+    assert a_target == pytest.approx(float(np.mean(touch_a)), abs=1e-6)              # the close eye on the touches
+
+
+def test_a_prefixed_conveyor_urdf_still_paints_its_belt_as_the_belt(monkeypatch):
+    """A fitter's URDF names its links conveyor_cad_belt / conveyor_cad_rail_left: the first-word match sent the belt
+    to the rail's colour (and so past the see-through drawing)."""
+    urdf = bm.fit_urdf(FRAME, bm.fit_from_quantities("cad", FRAME, {"rail_left_m": 0.0, "rail_right_m": 0.0}, "the drawing"),
+                       "conveyor_cad")
+    for link in ("belt", "rail_left", "rail_right"):          # the link names sim2real's fitter writes (bam-conveyor-fit/1)
+        urdf = urdf.replace(f'name="{link}"', f'name="conveyor_cad_{link}"').replace(f'link="{link}"', f'link="conveyor_cad_{link}"')
+    scene = bm.scene_from_urdf(urdf)
+    assert any(n.startswith("conveyor_cad_") for n in (r[0] for r in bm.scene_boxes(scene)))
+    seen = {}
+    monkeypatch.setattr(bf.rr, "Boxes3D", lambda **kw: seen.update(kw) or object())
+
+    class Stream:
+        def log(self, *args, **kwargs):
+            pass
+
+    bf._boxes(Stream(), "world/cad/conveyor", scene, True, {"belt": (1, 1, 1, 70), "rail": (2, 2, 2), "*": (9, 9, 9)})
+    names = [r[0] for r in bm.scene_boxes(scene)]
+    colours = dict(zip(names, seen["colors"]))
+    assert any("belt" in n for n in names) and all(c != (9, 9, 9) for c in colours.values())
+    assert [c for n, c in colours.items() if "belt" in n.split("_")] == [(1, 1, 1, 70)]

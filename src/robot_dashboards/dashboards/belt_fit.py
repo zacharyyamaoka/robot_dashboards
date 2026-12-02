@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import functools
 import math
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -158,7 +159,13 @@ def _boxes(stream, path: str, scene: CollisionScene, solid: bool, colours: dict[
     rows = bm.scene_boxes(scene)
     if not rows:
         return
-    cols = [colours.get(r[0].split("_")[0], colours["*"]) for r in rows]
+    # WHY by role word, not the first word: a fitter's URDF prefixes its links ("conveyor_cad_belt", the first real
+    # record 2026-12-02), and the first-word match painted that belt in the rail's grey
+    def role(name: str) -> str:
+        words = name.split("_")
+        return next((w for w in ("rail", "belt") if w in words), "*")
+
+    cols = [colours.get(role(r[0]), colours["*"]) for r in rows]
     stream.log(path, rr.Boxes3D(centers=[r[1] for r in rows], half_sizes=[r[3] / 2 for r in rows],
                                 quaternions=[rr.Quaternion(xyzw=r[2]) for r in rows], colors=cols,
                                 fill_mode="solid" if solid else "majorwireframe", radii=None if solid else 0.0009),
@@ -169,7 +176,12 @@ def _log_world(stream, ev, frame, fits, points, truth, t0, a0, belt_cad, belt_tr
                arm_pose, vals) -> None:
     cad_scene = belt_cad or bm.scene_from_urdf(bm.fit_urdf(frame, bm.fit_from_quantities(
         "cad", frame, {"rail_left_m": 0.0, "rail_right_m": 0.0}, "the drawing's numbers"), "conveyor_cad"))
-    _boxes(stream, "world/cad/conveyor", cad_scene, True, {"belt": BELT_GREY, "rail": RAIL_GREY, "*": RAIL_GREY})
+    # WHY see-through when a fit sits under the drawing (the first real record, 2026-12-02: the touched belt 5.4 mm below
+    # the planner's drawing, x LIFT in 3D, lay inside the solid block and could not be seen): the drawing stays a solid
+    # block (Zach 2026-12-01), only thin enough to show what was measured inside it
+    below = any(float(np.nanmin(np.where(f.measured, f.h, np.nan))) < -5e-4 for f in fits.values() if np.any(f.measured))
+    belt_grey = (*BELT_GREY, 70) if below else BELT_GREY
+    _boxes(stream, "world/cad/conveyor", cad_scene, True, {"belt": belt_grey, "rail": RAIL_GREY, "*": RAIL_GREY})
     half = frame.length / 2
     stream.log("world/cad/travel", rr.Arrows3D(origins=[frame.xyz(-half - 0.02, frame.half_width + 0.075, 0.0)],
                                                vectors=[frame.t_dir * 0.22], colors=[(200, 200, 200)], radii=0.003,
@@ -554,8 +566,88 @@ def log(
 # ── the layout: a tab that compares, a tab per source ────────────────────────────────────────────────────────────
 
 
-def _eye(close: bool = False) -> rrb.EyeControls3D:
+@dataclass(frozen=True)
+class Framing:
+    """What the views frame for one record: the 3D eyes (position, look target; cell frame) and each chart's y range (mm
+    above the drawing). ``framing(**inputs)`` makes one; ``None`` keeps the sample's tuned view."""
+
+    far: tuple[tuple[float, float, float], tuple[float, float, float]]
+    close: tuple[tuple[float, float, float], tuple[float, float, float]]
+    cross: tuple[float, float] = CROSS_RANGE
+    along: tuple[float, float] = ALONG_RANGE
+    profile: tuple[float, float] = PROFILE_RANGE
+
+
+# The sample's tuned eyes as (t, a, h) offsets from the belt's reference in belt coordinates, with the arm on the -a side
+# (measured on the sample's record: the eyes below land within 0.5 mm of the tuned ones).
+_EYE_TAH = {"far": ((-0.64, 0.75, 0.438), (0.02, -0.04, 0.018)), "close": ((-0.59, 0.60, 0.418), (-0.02, -0.15, 0.048))}
+
+
+def framing(numbers: Metrics | None = None, seen=None, board_frames=None, board_outlines=None, touches=None, fits=None,
+            truth_surface=None, arm_pose: list[TransformStamped] | None = None, **_other: Any) -> Framing | None:
+    """The views framed on this record (Zach 2026-12-02, the first real belt record: the 3D opened zoomed out on an empty
+    corner and the touch line ran under every chart, because both were tuned on the sim's world frame).
+
+    WHY the eye on the far side from the arm, in belt coordinates: the sample's view looks across the belt from beyond the
+    far rail with the arm standing behind; a record in another frame (the real cell's base_link) keeps that view by
+    mirroring across the belt when its arm stands on the other side. WHY ranges that only ever widen the tuned ones: the
+    sample keeps its tuned charts, and a record whose belt sits off the drawing still shows every measured line and point."""
+    if numbers is None:
+        return None
+    vals = dict(zip(numbers.names, (float(v) for v in numbers.values)))
+    ev = ce.from_messages(numbers)
+    frame = bm.Frame.from_cad(ev.cad)
+    if board_frames is None and _other.get("board_corners") is not None:
+        board_frames = _other["board_corners"]
+    fitted, points, truth = build_fits(ev, frame, vals, seen, board_frames, board_outlines, touches, fits, truth_surface)
+    t0, a0 = slice_positions(fitted)
+    a_m = np.arange(-int(frame.half_width * 1e3) - 45, int(frame.half_width * 1e3) + 46, 1.0) / 1e3
+    t_m = np.arange(-int(frame.length * 500), int(frame.length * 500) + 1, 5.0) / 1e3
+    belt, rails = [], []
+    for fit in fitted.values():
+        belt += [cross_profile(frame, fit, t0, a_m, False)[0], along_profile(fit, a0, t_m)[0]]
+        rails.append(cross_profile(frame, fit, t0, a_m, True)[0])
+    if truth is not None:
+        belt += [cross_profile(frame, truth, t0, a_m, False)[1], along_profile(truth, a0, t_m)[1]]
+    for sid, (pts, part, _) in points.items():
+        h = frame.ta(pts)[2] - (vals.get("charuco.board_thickness_m", 0.0) if sid == "charuco" else 0.0)
+        if (part == 0).any():
+            # WHY percentiles for points: a dense depth cloud's few stray pixels would otherwise set the range
+            belt.append(np.nanpercentile(h[part == 0], [1, 99]) if (part == 0).sum() > 50 else h[part == 0])
+
+    def widen(tuned: tuple[float, float], lines: list[np.ndarray]) -> tuple[float, float]:
+        mm = np.concatenate([np.ravel(x) for x in lines]) * 1e3 if lines else np.array([])
+        mm = mm[np.isfinite(mm)]
+        if not len(mm):
+            return tuned
+        return (min(tuned[0], math.floor(float(mm.min())) - 1.0), max(tuned[1], math.ceil(float(mm.max())) + 1.0))
+
+    base = np.asarray([arm_pose[0].transform.translation.x, arm_pose[0].transform.translation.y,
+                       arm_pose[0].transform.translation.z]) if arm_pose else np.zeros(3)
+    side = -1.0 if float(frame.ta(base)[1]) > 0.0 else 1.0
+
+    def eye(key: str, centre: tuple[float, float] | None = None):
+        (pt, pa, ph), (tt, ta, th) = _EYE_TAH[key]
+        ct, ca = centre if centre is not None else (tt, side * ta)
+        return (tuple(float(v) for v in frame.xyz(ct + pt - tt, ca + side * (pa - ta), ph)),
+                tuple(float(v) for v in frame.xyz(ct, ca, th)))
+
+    # WHY the close eye on the touches: the touch tab is about them, and they sit wherever the arm could reach on that
+    # belt (the sample's moves 1.8 cm; the real record's 10 cm, from beside the near rail to the belt's middle)
+    touched = points.get("touch")
+    centre = None
+    if touched is not None and (touched[1] == 0).any():
+        tt_, aa_, _ = frame.ta(touched[0][touched[1] == 0])
+        centre = (float(np.mean(tt_)), float(np.mean(aa_)))
+    return Framing(far=eye("far"), close=eye("close", centre), cross=widen(CROSS_RANGE, belt), along=widen(ALONG_RANGE, belt),
+                   profile=widen(PROFILE_RANGE, belt + rails))
+
+
+def _eye(close: bool = False, view: Framing | None = None) -> rrb.EyeControls3D:
     # WHY from the far rail, a little above: the belt lies across the view, the sheets stack up, the arm stands behind
+    if view is not None:
+        position, target = view.close if close else view.far
+        return rrb.EyeControls3D(position=position, look_target=target, eye_up=(0.0, 0.0, 1.0))
     if close:
         return rrb.EyeControls3D(position=(0.95, -0.55, 0.50), look_target=(0.20, 0.02, 0.13), eye_up=(0.0, 0.0, 1.0))
     return rrb.EyeControls3D(position=(1.10, -0.60, 0.52), look_target=(0.31, 0.06, 0.10), eye_up=(0.0, 0.0, 1.0))
@@ -574,39 +666,41 @@ def _chart(origin: str, name: str, x: tuple[float, float], y: tuple[float, float
                               plot_legend=rrb.PlotLegend(legend))
 
 
-def _compare_tab() -> rrb.Container:
+def _compare_tab(view: Framing | None = None) -> rrb.Container:
+    view_ranges = view or Framing(far=((0, 0, 0), (0, 0, 0)), close=((0, 0, 0), (0, 0, 0)))
     return rrb.Horizontal(
         rrb.Vertical(
             rrb.Spatial3DView(origin="/world", name=f"3D, to scale · heights above the drawing × {LIFT:.0f} · solid = the drawing "
                               "· wire sheet = a source's fit, where it has points",
                               contents=["+ /world/cad/**", "+ /world/slices", "+ /world/truth/**", "+ /world/arm/**",
                                         *[f"+ /world/{s}/surface" for s in SOURCES], *[f"+ /world/{s}/rails" for s in SOURCES]],
-                              eye_controls=_eye(), line_grid=False),
+                              eye_controls=_eye(view=view), line_grid=False),
             rrb.TextDocumentView(origin=f"/{KEY}/compare", name="What each line is"),
             row_shares=[5, 4]),
         rrb.Vertical(
             _chart("/slice/cross/all", "Cross-belt slice (looking along travel) · height above the drawing (mm) vs across the "
-                   "belt (mm, left rail to right rail)", (-275, 275), CROSS_RANGE),
+                   "belt (mm, left rail to right rail)", (-275, 275), view_ranges.cross),
             _chart("/slice/along/all", "Along-belt slice (from the side) · height above the drawing (mm) vs along travel (mm)",
-                   (-460, 460), ALONG_RANGE),
+                   (-460, 460), view_ranges.along),
             _chart("/slice/plan", "Top view · sideways drift (mm, counter-clockwise up) vs along travel (mm) · slope = direction",
                    (-460, 460), (-8.0, 8.0), rrb.Corner2D.LeftTop, 0.0),
             row_shares=[4, 3, 3]),
         column_shares=[1, 1], name="Compare")
 
 
-def _source_tab(sid: str, label: str, extra: rrb.View | None) -> rrb.Container:
+def _source_tab(sid: str, label: str, extra: rrb.View | None, view: Framing | None = None) -> rrb.Container:
+    view_ranges = view or Framing(far=((0, 0, 0), (0, 0, 0)), close=((0, 0, 0), (0, 0, 0)))
     what = {"depth": "dots = depth points", "charuco": "dots = board corners · rectangles = the board, frame by frame",
             "touch": "dots = touches · arrows = approach · the arm at one touch (real CAD)"}.get(sid, "dots = points")
     contents = ["+ /world/cad/**", "+ /world/slices", f"+ /world/{sid}/**"] + (["+ /world/arm/**", "+ /world/truth/conveyor"]
                                                                               if sid == "touch" else [])
     left = [rrb.Spatial3DView(origin="/world", name=f"3D · {what} · wire = the fitted belt · heights above the drawing × {LIFT:.0f}",
-                              contents=contents, eye_controls=_eye(close=sid == "touch"), line_grid=False),
+                              contents=contents, eye_controls=_eye(close=sid == "touch", view=view), line_grid=False),
             rrb.TextDocumentView(origin=f"/{KEY}/{sid}/card", name=f"{label}: its points, its fit, its numbers")]
     right = [_chart(f"/slice/cross/{sid}", "Cross-belt slice · the belt and its rails · height above the drawing (mm) vs across (mm)",
-                    (-275, 275), PROFILE_RANGE),
+                    (-275, 275), view_ranges.profile),
              _chart(f"/slice/along/{sid}", "Along-belt slice · height above the drawing (mm) vs along travel (mm)", (-460, 460),
-                    ALONG_RANGE)]
+                    view_ranges.along)]
     shares = [1, 1]
     if extra is not None:
         right.append(extra)
@@ -615,12 +709,14 @@ def _source_tab(sid: str, label: str, extra: rrb.View | None) -> rrb.Container:
                           column_shares=[1, 1], name=label)
 
 
-def blueprint(active_tab: int = 0) -> rrb.Blueprint:
-    tabs = [_compare_tab(),
-            _source_tab("depth", "Depth camera", rrb.Spatial2DView(origin="/picture/depth", name="The depth frame (colour = range)")),
+def blueprint(active_tab: int = 0, view: Framing | None = None) -> rrb.Blueprint:
+    """The layout; ``view`` (``framing(**inputs)``) frames it on a record, ``None`` keeps the sample's tuned view."""
+    tabs = [_compare_tab(view),
+            _source_tab("depth", "Depth camera", rrb.Spatial2DView(origin="/picture/depth", name="The depth frame (colour = range)"),
+                        view),
             _source_tab("charuco", "ChArUco board", rrb.Spatial2DView(
-                origin="/picture/board", name="The camera's picture, frame 1 · every frame's board outline and corners")),
-            _source_tab("touch", "Touch-off", rrb.TextDocumentView(origin=f"/{KEY}/touch/touches", name="Every touch"))]
+                origin="/picture/board", name="The camera's picture, frame 1 · every frame's board outline and corners"), view),
+            _source_tab("touch", "Touch-off", rrb.TextDocumentView(origin=f"/{KEY}/touch/touches", name="Every touch"), view)]
     return rrb.Blueprint(rrb.Tabs(*tabs, active_tab=active_tab), rrb.BlueprintPanel(state="collapsed"),
                          rrb.SelectionPanel(state="collapsed"),
                          # WHY following: nothing here plays; a playing cursor would sweep a vertical line across the charts,
@@ -682,7 +778,7 @@ def save(path: str | Path, inputs: dict[str, Any], active_tab: int = 0) -> Path:
     path = Path(path)
     rec = rr.RecordingStream(f"robot_dashboards_{KEY}")
     rec.save(str(path))
-    rec.send_blueprint(blueprint(active_tab), make_active=True, make_default=True)
+    rec.send_blueprint(blueprint(active_tab, framing(**inputs)), make_active=True, make_default=True)
     log(rec, **inputs)
     rec.flush()
     rec.disconnect()
@@ -706,10 +802,11 @@ def main(argv: list[str] | None = None) -> int:
         print(save(a.save, inputs, a.tab))
         return 0
     rec = rr.RecordingStream(f"robot_dashboards_{KEY}")
+    layout = blueprint(a.tab, framing(**inputs))
     if a.web:
-        rr.serve_web_viewer(connect_to=rec.serve_grpc(default_blueprint=blueprint(a.tab)))
+        rr.serve_web_viewer(connect_to=rec.serve_grpc(default_blueprint=layout))
     else:
-        rec.spawn(default_blueprint=blueprint(a.tab))
+        rec.spawn(default_blueprint=layout)
     log(rec, **inputs)
     if a.web:
         import time
