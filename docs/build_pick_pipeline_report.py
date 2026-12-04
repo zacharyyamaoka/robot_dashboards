@@ -75,7 +75,9 @@ def main() -> int:
     run = subprocess.run(["node", str(SHOOT), str(jobs_file)], capture_output=True, text=True, env=env)
     rows = [json.loads(line) for line in run.stdout.splitlines() if line.startswith("{")]
     bad = [r for r in rows if not r.get("ok") or r.get("errors")]
-    print(f"{len(rows)} shots, {len(bad)} bad", bad[:2])
+    print(f"{len(rows)} of {len(jobs)} shots, {len(bad)} bad", bad[:2], run.stderr[-400:] if len(rows) < len(jobs) else "")
+    if len(rows) < len(jobs):  # WHY: the shooter can die mid-run (a page crash under memory pressure) and print nothing more
+        return 1
     MEDIA.mkdir(parents=True, exist_ok=True)
     write(MEDIA / "pick_pipeline.rrd", 0)
     video = MEDIA / "overview-replay.mp4"

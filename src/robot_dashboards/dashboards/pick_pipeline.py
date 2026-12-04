@@ -130,11 +130,34 @@ def _log_comms(stream: Any, memo: dict[str, Any], comms: Metrics) -> None:
                    static=True)
     late = {route.split("/")[1] for route, v in values.items() if route.endswith(":latency_ms") and v > 10.0}
     flowing = {route.split("/")[1] for route, v in values.items() if route.endswith(":hz") and v > 0.0}
+    if changed:
+        memo["comms_xy"] = _pipeline_layout(ports)
+    xy = memo["comms_xy"]
     nodes = components + [f"port:{p}" for p in ports]
     labels = components + [p + (" ⚠ late" if p in late else "") for p in ports]
     colours = [NODE] * len(components) + [(220, 60, 60) if p in late else ACTIVE if p in flowing else QUIET for p in ports]
-    stream.log("/system/graph", rr.GraphNodes(nodes, labels=labels, colors=colours,
+    stream.log("/system/graph", rr.GraphNodes(nodes, positions=[xy[n] for n in nodes], labels=labels, colors=colours,
                                               radii=[20.0] * len(components) + [8.0] * len(ports)))
+
+
+def _pipeline_layout(ports: dict[str, tuple[str, str]]) -> dict[str, tuple[float, float]]:
+    """Components in the order the data flows (first writer first), laid out as a loop: the first half left → right on top,
+    the rest right → left underneath; each port sits between its writer and reader.
+    WHY fixed (Zach, 2026-12-04, pointing at the round's Plumbing tab): the pipeline reads as a pipeline; a force layout
+    folds it into a knot that changes every time a port appears."""
+    order: list[str] = []
+    for writer, reader in ports.values():
+        for component in (writer, reader):
+            if component not in order:
+                order.append(component)
+    top = (len(order) + 1) // 2
+    xy = {c: (260.0 * i, 0.0) if i < top else (260.0 * (len(order) - 1 - i), 240.0) for i, c in enumerate(order)}
+    for port, (writer, reader) in ports.items():
+        (x0, y0), (x1, y1) = xy[writer], xy[reader]
+        # a return path (reader before writer in the flow) sits below its pair so the two arrows don't overlap
+        back = order.index(reader) < order.index(writer) and y0 == y1
+        xy[f"port:{port}"] = ((x0 + x1) / 2, (y0 + y1) / 2 + (45.0 if back else -45.0 if y0 == y1 and y0 > 0 else 0.0))
+    return xy
 
 
 def _log_plan(stream: Any, memo: dict[str, Any], plan: JointTrajectory) -> None:
@@ -306,11 +329,13 @@ def blueprint(active_tab: int = 0) -> rrb.Blueprint:
     tree = rrb.Vertical(
         rrb.Horizontal(rrb.GraphView(origin="/bt/tree", name="the tree now · yellow running · green ok · red failed", **_STILL),
                        rrb.TextDocumentView(origin="/bt/now", name="running now"), column_shares=[3.0, 1.0]),
-        _lanes("/bt/status", "one lane per node (Groot's timeline)"), row_shares=[1.3, 1.2], name=TABS[7])  # fmt: skip
+        # WHY 45 s (about five cycles; Zach pointed at the round's whole-run lanes): a node that fails every few picks
+        # shows as a repeating red mark, which one cycle cannot show
+        _lanes("/bt/status", "one lane per node (Groot's timeline) · the last ~5 cycles", before=45.0), row_shares=[1.3, 1.2], name=TABS[7])  # fmt: skip
     comms = rrb.Horizontal(
-        rrb.GraphView(origin="/system/graph", name="components and ports · orange = flowing · red = late"),
+        rrb.GraphView(origin="/system/graph", name="components and ports · orange = flowing · red = late", **_STILL),
         rrb.Vertical(_plot("/system/rate_hz", "port rate [Hz]", before=12.0), _plot("/system/latency_ms", "reply latency [ms]", before=12.0),
-                     _lanes("/health", "health per component", before=12.0)),
+                     _lanes("/health", "health per component · the last ~5 cycles", before=45.0)),
         column_shares=[1.3, 1.0], name=TABS[8])  # fmt: skip
     pages = (overview, camera, grasp, planning, generation, tracking, hold, tree, comms)
     return rrb.Blueprint(
