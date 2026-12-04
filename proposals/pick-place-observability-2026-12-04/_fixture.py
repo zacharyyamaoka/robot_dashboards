@@ -99,9 +99,9 @@ def write(path: str, blueprint, *, app: str = "pick_and_place_observability") ->
     for name, label in (("plan", "planned"), ("measured", "measured")):
         rec.log(f"/traj/tcp_speed/{name}", rr.SeriesLines(names=[label], colors=[(150, 155, 165) if name == "plan" else (76, 120, 168)],
                                                          widths=[2.0]), static=True)
-    for path in ("/plan/time_s", "/plan/ik_solutions", "/grasp/chosen_score", "/grasp/candidates", "/session/held_rate",
+    for series in ("/plan/time_s", "/plan/ik_solutions", "/grasp/chosen_score", "/grasp/candidates", "/session/held_rate",
                  "/session/attempts_per_min"):  # WHY points: one value per cycle; a line between cycles reads as a trend inside one
-        rec.log(path, rr.SeriesPoints(names=[path.rsplit("/", 1)[1]], marker_sizes=[5.0]), static=True)
+        rec.log(series, rr.SeriesPoints(names=[series.rsplit("/", 1)[1]], marker_sizes=[5.0]), static=True)
     tree_nodes = ["PickLoop", "Fallback", *LEAVES]
     tree_edges = [("PickLoop", leaf) for leaf in LEAVES[:6]] + [("PickLoop", "Fallback"), ("Fallback", "CheckHeld"),
                                                                 ("Fallback", "Recover"), ("PickLoop", "Release"), ("PickLoop", "Return")]
@@ -213,8 +213,8 @@ def write(path: str, blueprint, *, app: str = "pick_and_place_observability") ->
                 statuses["Fallback"] = "RUNNING"
             rec.log(lane(leaf), rr.StateChange(state="RUNNING"))
             draw_tree(statuses)
-            path = "PickLoop › " + ("Fallback › " if leaf in ("CheckHeld", "Recover") else "") + leaf
-            rec.log("/bt/now", rr.TextDocument(f"### {path}\n\nRUNNING since +{start:.2f} s of cycle {c + 1}", media_type="text/markdown"))
+            bt_path = "PickLoop › " + ("Fallback › " if leaf in ("CheckHeld", "Recover") else "") + leaf
+            rec.log("/bt/now", rr.TextDocument(f"### {bt_path}\n\nRUNNING since +{start:.2f} s of cycle {c + 1}", media_type="text/markdown"))
             intent = {"Look": "see the pile and score grasps", "ChooseGrasp": "take the best grasp",
                       "Plan": "find IK + a collision-free path to the pre-grasp", "Descend": "descend 60 mm onto the bottle",
                       "Close": "close the claw to 26 mm", "Lift": "lift 150 mm holding the bottle",
