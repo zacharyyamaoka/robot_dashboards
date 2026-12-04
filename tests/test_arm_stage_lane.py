@@ -85,3 +85,16 @@ def test_the_shared_recording_draws_the_stage_lane(variants, tmp_path):
     rrd = _fixture.write(str(tmp_path / "v4.rrd"), variants.V4(0))
     paths = {str(p).rstrip("/") for p in read(rrd).data_paths}
     assert "/stage/arm" in paths, f"no /stage/arm in the recording: {sorted(paths)[:12]}"
+
+
+def test_pick_pipeline_overview_and_grasp_hold_show_the_stage():
+    """The Pick Pipeline dashboard (Zach's pick, 2026-12-04) keeps the lane on its Overview and its Grasp Hold tab."""
+    import rerun.blueprint as rrb
+
+    from robot_dashboards.dashboards import pick_pipeline
+
+    tabs = pick_pipeline.blueprint(0).root_container
+    for index in (0, pick_pipeline.TABS.index("Grasp Hold")):
+        page = tabs.contents[index]
+        lanes = [v for v in _views(page) if isinstance(v, rrb.StateTimelineView) and _origin(v) == "/stage"]
+        assert lanes, f"Pick Pipeline's {pick_pipeline.TABS[index]} tab lost the arm-stage lane"
