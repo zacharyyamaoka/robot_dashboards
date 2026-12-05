@@ -94,7 +94,7 @@ def test_pick_pipeline_overview_and_grasp_hold_show_the_stage():
     from robot_dashboards.dashboards import pick_pipeline
 
     tabs = pick_pipeline.blueprint(0).root_container
-    for index in (0, pick_pipeline.TABS.index("Grasp Hold")):
+    for index in (0, pick_pipeline.STAGE_NAMES.index("Grasp Hold")):
         page = tabs.contents[index]
         lanes = [v for v in _views(page) if isinstance(v, rrb.StateTimelineView) and _origin(v) == "/stage"]
         assert lanes, f"Pick Pipeline's {pick_pipeline.TABS[index]} tab lost the arm-stage lane"

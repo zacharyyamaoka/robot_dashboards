@@ -86,7 +86,7 @@ def main() -> int:
     gif = MEDIA / "overview-replay.gif"
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(video), "-vf", "fps=5,scale=800:-1", str(gif)], check=True)
     tabs = "".join(
-        f'<section><h3>{i} · {html.escape(name)}</h3><p>{html.escape(WHY[name])}</p><img src="{jpeg(work / f"tab{i}.png")}" alt="{name}"></section>'
+        f'<section><h3>{html.escape(name)}</h3><p>{html.escape(WHY[pp.STAGE_NAMES[i]])}</p><img src="{jpeg(work / f"tab{i}.png")}" alt="{name}"></section>'
         for i, name in enumerate(pp.TABS))
     video_uri = "data:video/mp4;base64," + base64.b64encode(video.read_bytes()).decode()
     page = f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

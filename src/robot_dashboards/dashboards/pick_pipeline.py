@@ -55,8 +55,11 @@ STATUS_COLOURS = {"IDLE": (90, 90, 90), "RUNNING": (238, 202, 59), "SUCCESS": (8
 ACTIVE, QUIET, NODE = (245, 133, 24), (70, 75, 85), (76, 120, 168)
 DEG = 180.0 / np.pi
 DEPTH_RANGE_M = (0.68, 0.78)  # the overhead camera to the belt and the items on it (sample: belt 0.75 m, item 0.72 m)
-TABS = ("Overview", "RGBD Camera", "Grasp Detection", "Path Planning", "Trajectory Generation", "Trajectory Tracking",
-        "Grasp Hold", "Behavior Tree", "System Comms")  # fmt: skip
+# WHY numbered (Zach, 2026-12-05: "name the pipelines with like 1 RGBD Camera 2 Grasp Detection 3 Path Planning just so it
+# makes it very clear that they are stages in the pipeline"): the number is the stage's place in the pick
+STAGE_NAMES = ("Overview", "RGBD Camera", "Grasp Detection", "Path Planning", "Trajectory Generation", "Trajectory Tracking",
+               "Grasp Hold", "Behavior Tree", "System Comms")  # fmt: skip
+TABS = tuple(f"{i} {name}" for i, name in enumerate(STAGE_NAMES))
 
 
 # ── inputs -> the recording ───────────────────────────────────────────────────

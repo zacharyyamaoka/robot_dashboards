@@ -19,7 +19,7 @@ def _scope():
     tabs = pick_pipeline.blueprint(0).root_container
     assert isinstance(tabs, rrb.Tabs)
     overview = tabs.contents[0]
-    assert pick_pipeline.TABS[0] == "Overview" and str(overview.name) == "Overview"
+    assert pick_pipeline.TABS[0] == "0 Overview" and str(overview.name) == "0 Overview"
     return overview.contents[0]  # the stack; the 3D arm, camera and card sit beside it
 
 
