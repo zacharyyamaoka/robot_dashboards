@@ -53,6 +53,8 @@ def test_each_run_folder_becomes_a_traj_compare_run(runs):
     assert real.reference.joint_names == UR5E
 
 
+# WHY skipif: traj_compare's workbench vendors its kit from a local data-ui checkout, which the public site CI has not
+@pytest.mark.skipif(not Path("/home/bam/data-ui").is_dir(), reason="needs the /home/bam/data-ui checkout (traj_compare's workbench kit)")
 def test_the_dataset_report_and_workbench_are_written_from_run_folders(runs, tmp_path):
     root, _ = runs
     entries = catalog.entries([root])
