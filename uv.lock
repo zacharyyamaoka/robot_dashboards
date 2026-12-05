@@ -1199,13 +1199,15 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "rerun-sdk" },
-    { name = "robot-model-viz" },
     { name = "robot-msg-viz" },
     { name = "robot-msgs" },
     { name = "traj-compare", extra = ["rerun"] },
 ]
 
 [package.optional-dependencies]
+robot-tree = [
+    { name = "robot-model-viz" },
+]
 ros = [
     { name = "robot-msgs", extra = ["ros"] },
 ]
@@ -1220,14 +1222,14 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8" },
     { name = "rerun-sdk", specifier = "==0.40.0" },
-    { name = "robot-model-viz", editable = "/home/bam/robot_model_viz" },
+    { name = "robot-model-viz", marker = "extra == 'robot-tree'", editable = "/home/bam/robot_model_viz" },
     { name = "robot-msg-viz", editable = "/home/bam/robot_msg_viz" },
     { name = "robot-msgs", editable = "/home/bam/robot_msgs" },
     { name = "robot-msgs", extras = ["ros"], marker = "extra == 'ros'", editable = "/home/bam/robot_msgs" },
     { name = "robot-msgs", extras = ["ros"], marker = "extra == 'test'", editable = "/home/bam/robot_msgs" },
     { name = "traj-compare", extras = ["rerun"], editable = "/home/bam/traj_compare" },
 ]
-provides-extras = ["ros", "test"]
+provides-extras = ["ros", "test", "robot-tree"]
 
 [[package]]
 name = "robot-model-viz"
@@ -1278,7 +1280,7 @@ site = [{ name = "robot-dashboards", editable = "/home/bam/robot_dashboards" }]
 
 [[package]]
 name = "robot-msgs"
-version = "0.12.0"
+version = "0.22.0"
 source = { editable = "/home/bam/robot_msgs" }
 dependencies = [
     { name = "dataclass-values" },

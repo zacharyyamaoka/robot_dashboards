@@ -19,9 +19,9 @@
 # no Access cookie); the viewer comes from the pinned rerun-sdk, its wasm in parts under Workers' 25 MiB per file.
 # WHY --no-sources and the pins: pyproject's [tool.uv.sources] points at /home/bam checkouts. robot_msg_viz (public)
 # and traj_compare (public) come from their GitHub commits, pinned so their pushes cannot change this run.
-# WHY robot-msgs from its public commit 7f08d8a until robot-msgs 0.4.0 is on PyPI: the sim2real_* dashboards (and
-# robot_msg_viz 3461069's stream and dataset views) need its 0.4.0 Dataset / Run / Recording and stream types. Back to
-# "robot-msgs[rerun,ros]>=0.4.0" from PyPI once that release is out.
+# WHY robot-msgs and data-recorder from public GitHub commits: neither is on PyPI at the version this package needs
+# (PyPI's "data-recorder" is someone else's). Bump these pins with the local checkouts' heads when a dashboard needs newer.
+# WHY no robot-model-viz: it is private, so CI cannot fetch it; it is the optional `robot-tree` extra and its tests skip.
 name: site
 on:
   push:
@@ -78,9 +78,10 @@ jobs:
       - run: uv venv --python 3.12
       - run: >-
           uv pip install --no-sources -e ".[test]"
-          "robot-msg-viz @ git+https://github.com/zacharyyamaoka/robot_msg_viz@346106919f0dcee08100b3381032d7c28f258575"
-          "traj-compare[rerun] @ git+https://github.com/zacharyyamaoka/traj_compare@a85557c0ac19bb1f8d419e1307db331485522eee"
-          "robot-msgs[rerun,ros] @ git+https://github.com/zacharyyamaoka/robot_msgs@7f08d8a1bdb8ded54ccc24a40ac75cd12f1a91ce"
+          "robot-msg-viz @ git+https://github.com/zacharyyamaoka/robot_msg_viz@83cc1f6a98ecf4c8496abf62b1c317ba6ad2116b"
+          "traj-compare[rerun] @ git+https://github.com/zacharyyamaoka/traj_compare@45eb71036211f8711543c86781450e6a1f4d653c"
+          "robot-msgs[rerun,ros] @ git+https://github.com/zacharyyamaoka/robot_msgs@f80d1a48cd68bfd548058095e3c91eb2f91ce32d"
+          "data-recorder @ git+https://github.com/zacharyyamaoka/data_recorder@67fe44164de12a05b242e4f06e6ae8ce3bf46f25"
       - name: test
         run: .venv/bin/python -m pytest -q
         env:

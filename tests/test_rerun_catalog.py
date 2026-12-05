@@ -5,6 +5,8 @@ pinned Rerun 0.44 catalog server and registers the layouts (skipped where that e
 
 from __future__ import annotations
 
+import importlib.util
+
 import json
 import os
 from pathlib import Path
@@ -53,8 +55,9 @@ def test_sync_writes_one_rrd_per_run_in_one_dataset_per_robot(corpus, tmp_path):
     assert set(plan.datasets) == {"cell_ur5e", "pendulum_can11", "cell_ur5e_multi_run_cell_ur5e_plan"}  # 1 pendulum run
     assert sorted(plan.written) == sorted(ids.values()) and not plan.skipped
     assert (tmp_path / "cat" / "cell_ur5e" / f"{ids['a']}.rrd").is_file()
+    tree = ["robot_tree"] if importlib.util.find_spec("robot_model_viz") else []  # the optional robot-tree extra
     assert [lay["key"] for lay in plan.layouts["cell_ur5e"]] == [
-        "composed_robot", "joint_tracking", "events_timeline", "robot_tree", "trajectory_comparison", "robot_state"]
+        "composed_robot", "joint_tracking", "events_timeline", *tree, "trajectory_comparison", "robot_state"]
     assert [lay["name"] for lay in plan.layouts["cell_ur5e"]][0] == "Composed robot"
     assert "trajectory_comparison" not in [lay["key"] for lay in plan.layouts["pendulum_can11"]]  # it draws a UR5e
     assert plan.layouts["cell_ur5e"][0]["default"]
@@ -127,8 +130,9 @@ def test_the_real_catalog_server_registers_every_layout_by_name(corpus, tmp_path
     try:
         assert served.url.startswith("rerun+http://127.0.0.1:")
         assert set(served.registered) == {"cell_ur5e", "pendulum_can11", "cell_ur5e_multi_run_cell_ur5e_plan"}
+        tree = ["Robot tree (per level)"] if importlib.util.find_spec("robot_model_viz") else []  # the robot-tree extra
         assert served.registered["cell_ur5e"]["layouts"] == [
-            "Composed robot", "Joint tracking", "Events", "Robot tree (per level)",
+            "Composed robot", "Joint tracking", "Events", *tree,
             "Trajectory comparison (command vs measured)", "Robot state (10 Hz)"]
         assert "Composed robot" in served.registered["cell_ur5e"]["default"]
         assert served.registered["cell_ur5e_multi_run_cell_ur5e_plan"]["layouts"] == [

@@ -140,6 +140,7 @@ def test_sim_to_real_registers_the_layout_built_from_its_inputs_with_a_tab_per_r
 
 
 def test_the_robot_tree_is_a_per_run_layout_with_each_servos_data(runs, tmp_path):
+    pytest.importorskip("robot_model_viz", reason="the optional robot-tree extra (private repo; not in the site CI)")
     root, ids = runs
     plan = rerun_catalog.sync([root], tmp_path / "cat")
     assert "robot_tree" in [lay["key"] for lay in plan.layouts["cell"]]
