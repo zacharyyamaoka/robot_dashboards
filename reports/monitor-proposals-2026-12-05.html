@@ -1,0 +1,701 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monitor layout proposals</title><style>
+:root{--bg:#fbfaf7;--ink:#1d1d1b;--mute:#6b6a65;--pane:#eef0f3;--line:#9aa1ab;--accent:#2f6fde;--card:#fff;--rule:#e3e1db}
+@media (prefers-color-scheme:dark){:root{--bg:#141517;--ink:#e8e6e1;--mute:#9a988f;--pane:#23262b;--line:#5d6570;--accent:#5b9bff;--card:#1b1d20;--rule:#2c2f34}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px 16px 80px}h1{font-size:26px;margin:0 0 6px}
+.lede{font-size:17px;max-width:820px}.mute{color:var(--mute)}
+nav.lens{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--rule)}
+nav.lens button{font:inherit;border:1px solid var(--rule);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 12px;cursor:pointer}
+nav.lens button[aria-selected=true]{border-color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent)}
+table.cmp{border-collapse:collapse;width:100%;margin:12px 0 24px;font-size:14px}table.cmp td,table.cmp th{border-bottom:1px solid var(--rule);padding:6px 8px;text-align:left;vertical-align:top}
+section.proposal{display:none}section.proposal.on{display:block}
+section.proposal h2{font-size:22px;margin:18px 0 4px}.thesis{font-size:17px;margin:0}.best{color:var(--mute);margin:4px 0 14px}
+.tab{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin:12px 0}
+.tab h3{margin:0 0 2px;font-size:17px}.q{margin:0 0 8px;color:var(--mute);font-style:italic}
+svg.wire{width:100%;height:auto;max-width:960px;display:block;background:var(--bg);border-radius:6px}
+.trade{margin:18px 0}.rate{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 18px;margin-top:28px;overflow-x:auto}
+.rate pre{white-space:pre-wrap}.rate table{border-collapse:collapse}.rate td,.rate th{border-bottom:1px solid var(--rule);padding:4px 8px}
+</style></head><body><main>
+<h1>Monitor layout — five proposals</h1>
+<p class="lede">The Monitor is the outside view of any robot, one of three switchable Rerun layouts (Monitor · Composed Robot · Pick Pipeline).
+Same six tabs in every proposal — Overview, Behaviour Tree, System Comms, Status, Logs, Diagnostics — organised by five different ideas.
+Wireframes are mock-ups of Rerun blueprints, not screenshots. <span class="mute">Builder: docs/build_monitor_proposals_report.py</span></p>
+<table class="cmp"><tr><th>Lens</th><th>Organising idea</th></tr><tr><td><b>1 · Status board</b></td><td>Is it OK? Verdict tiles first, detail under them.</td></tr><tr><td><b>2 · Spatial-first</b></td><td>Everything painted onto the robot in 3D.</td></tr><tr><td><b>3 · Oscilloscope</b></td><td>Aligned lanes on one time axis; the playhead drives.</td></tr><tr><td><b>4 · Health tree</b></td><td>System → subsystem → part; tree left, detail right.</td></tr><tr><td><b>5 · Incident-centric</b></td><td>Quiet until something goes wrong; jump to the moment.</td></tr></table>
+<div class="tab"><h3>My pick: 3 · Oscilloscope as the spine, with 1's verdict row and 5's jump-to-incident</h3>
+<ul><li>You already liked the oscilloscope Overview in Pick Pipeline (feedback 12-04), and it is the most Rerun-native lens:
+state lanes, time series and logs all share the playhead with no workarounds.</li>
+<li>Borrow from 1: one calm verdict line at the top of every tab (green/yellow/red + the gate that decided it).</li>
+<li>Borrow from 5: the Logs and Overview warn-lists are the incident list, and a click jumps the playhead (TextLogView does this natively).</li>
+<li>Drop as tabs, keep as ideas: 2's health-tinted links go into the Overview 3D view; 4's tree belongs in the Composed Robot layout, not here.</li>
+<li>All five need the same new feed first: per-topic rates (<code>/comms/rate/*</code>), uptime/utilization, BT status, and a verdict. That small summariser is step 1 whichever lens you pick.</li></ul></div>
+<nav class="lens"><button data-id="p1">1 · Status board</button><button data-id="p2">2 · Spatial-first</button><button data-id="p3">3 · Oscilloscope</button><button data-id="p4">4 · Health tree</button><button data-id="p5">5 · Incident-centric</button></nav>
+<section class="proposal" id="p1">
+<h2>1 · Status board</h2><p class="thesis">Every tab opens on a row of verdict tiles (green/yellow/red, named gate); the detail panes sit underneath and only matter when a tile is not green.</p>
+<p class="best">Best at: instant "is it OK" from across the room, calm when healthy · Weakest at: tracing cause over time; Rerun cannot draw true KPI tiles, so tiles are large-font text docs.</p>
+<div class="tab"><h3>Overview</h3><p class="q">Is it OK right now, and what is it doing?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="6.0" y="6" width="120.8" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="12.0" y="21" font-size="12" font-weight="600" fill="var(--ink)">Verdict</text>
+<text x="12.0" y="35" font-size="11" fill="var(--ink)">green</text>
+<text x="12.0" y="48" font-size="11" fill="var(--ink)">worst gate: none</text>
+<rect x="132.8" y="6" width="120.8" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="138.8" y="21" font-size="12" font-weight="600" fill="var(--ink)">State</text>
+<text x="138.8" y="35" font-size="11" fill="var(--ink)">PICKING</text>
+<text x="138.8" y="48" font-size="11" fill="var(--ink)">intent vs actual</text>
+<rect x="259.6" y="6" width="120.8" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="265.6" y="21" font-size="12" font-weight="600" fill="var(--ink)">Uptime</text>
+<text x="265.6" y="35" font-size="11" fill="var(--ink)">97.2 % today</text>
+<rect x="386.4" y="6" width="120.8" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="392.4" y="21" font-size="12" font-weight="600" fill="var(--ink)">Utilization</text>
+<text x="392.4" y="35" font-size="11" fill="var(--ink)">61 % busy</text>
+<rect x="513.2" y="6" width="120.8" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="519.2" y="21" font-size="12" font-weight="600" fill="var(--ink)">Fresh</text>
+<text x="519.2" y="35" font-size="11" fill="var(--ink)">data 0.2 s old</text>
+<rect x="6" y="58" width="330" height="296" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="12" y="73" font-size="12" font-weight="600" fill="var(--ink)">Spatial3DView  /world/**</text>
+<text x="12" y="87" font-size="11" fill="var(--ink)">all robot_msg_viz data</text>
+<text x="12" y="100" font-size="11" fill="var(--ink)">links tinted by health</text>
+<rect x="342" y="58" width="292" height="142" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="348" y="73" font-size="12" font-weight="600" fill="var(--ink)">Spatial2DView  /camera/main/image</text>
+<text x="348" y="87" font-size="11" fill="var(--ink)">main camera, detections on top</text>
+<text x="348" y="100" font-size="11" fill="var(--ink)"></text>
+<rect x="342" y="206" width="292" height="70" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="348" y="221" font-size="12" font-weight="600" fill="var(--ink)">Spatial2DView  /camera/obs/image</text>
+<text x="348" y="235" font-size="11" fill="var(--ink)">observability camera (only if logged)</text>
+<rect x="342" y="282" width="292" height="72" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="348" y="297" font-size="12" font-weight="600" fill="var(--ink)">TextLogView  /*/events</text>
+<text x="348" y="311" font-size="11" fill="var(--ink)">last 5 events, newest first</text>
+</svg>
+<ul><li>Top row = five tiles from [robot_msgs Health/Status] per part; each tile is one verdict (green/yellow/red) and names the gate that decided it. Tapping a tile jumps to its tab. Exists: part status/health. MISSING: uptime and utilization (needs a small derived signal /monitor/uptime).</li><li>3D scene is the big pane; links tint only when unhealthy, otherwise calm. Main camera and observability camera exist if logged; otherwise the pane is dropped, not left empty.</li><li>Tiles are Rerun TextDocumentViews (one per tile) plus a StateTimelineView strip; Rerun cannot draw true big-number KPI tiles, so a tile is a large-font markdown doc. Say so: this is a compromise.</li></ul></div>
+<div class="tab"><h3>Behaviour Tree</h3><p class="q">Which step is it on, and which step failed?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="6.0" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="12.0" y="21" font-size="12" font-weight="600" fill="var(--ink)">Tree verdict</text>
+<text x="12.0" y="35" font-size="11" fill="var(--ink)">green</text>
+<text x="12.0" y="48" font-size="11" fill="var(--ink)">no node failing</text>
+<rect x="164.5" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="170.5" y="21" font-size="12" font-weight="600" fill="var(--ink)">Running node</text>
+<text x="170.5" y="35" font-size="11" fill="var(--ink)">Pick &gt; Approach</text>
+<rect x="323.0" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="329.0" y="21" font-size="12" font-weight="600" fill="var(--ink)">Last result</text>
+<text x="329.0" y="35" font-size="11" fill="var(--ink)">SUCCESS 4 s ago</text>
+<rect x="481.5" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="487.5" y="21" font-size="12" font-weight="600" fill="var(--ink)">Tick rate</text>
+<text x="487.5" y="35" font-size="11" fill="var(--ink)">10 Hz</text>
+<rect x="6" y="58" width="400" height="296" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="12" y="73" font-size="12" font-weight="600" fill="var(--ink)">GraphView  /behavior/tree</text>
+<text x="12" y="87" font-size="11" fill="var(--ink)">nodes coloured running / ok / failed</text>
+<text x="12" y="100" font-size="11" fill="var(--ink)">active path bold</text>
+<rect x="412" y="58" width="222" height="150" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="418" y="73" font-size="12" font-weight="600" fill="var(--ink)">StateTimelineView  /behavior/**</text>
+<text x="418" y="87" font-size="11" fill="var(--ink)">one lane per top-level node</text>
+<rect x="412" y="214" width="222" height="140" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="418" y="229" font-size="12" font-weight="600" fill="var(--ink)">TextLogView  /behavior/events</text>
+<text x="418" y="243" font-size="11" fill="var(--ink)">node transitions with reason</text>
+</svg>
+<ul><li>Verdict row first: the tree is one tile, the running node is a second tile (the intent). Graph is the detail underneath.</li><li>Lanes show when each node was running/failed over time, so a stuck node is a long bar. Click a lane to move the playhead.</li><li>Data: robot_msgs behavior types exist; MISSING: a standard /behavior/tree graph entity and per-node status lanes from the BT engine (stock BehaviorTree.CPP logger needs an adapter).</li></ul></div>
+<div class="tab"><h3>System Comms</h3><p class="q">Is every message flowing at its expected rate?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="6.0" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="12.0" y="21" font-size="12" font-weight="600" fill="var(--ink)">Comms verdict</text>
+<text x="12.0" y="35" font-size="11" fill="var(--ink)">yellow</text>
+<text x="12.0" y="48" font-size="11" fill="var(--ink)">gate: rate floor</text>
+<rect x="164.5" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="170.5" y="21" font-size="12" font-weight="600" fill="var(--ink)">Topics ok</text>
+<text x="170.5" y="35" font-size="11" fill="var(--ink)">41 of 42</text>
+<rect x="323.0" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="329.0" y="21" font-size="12" font-weight="600" fill="var(--ink)">Slowest</text>
+<text x="329.0" y="35" font-size="11" fill="var(--ink)">/camera/obs 8 Hz</text>
+<rect x="481.5" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="487.5" y="21" font-size="12" font-weight="600" fill="var(--ink)">Dropped</text>
+<text x="487.5" y="35" font-size="11" fill="var(--ink)">0</text>
+<rect x="6" y="58" width="400" height="296" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="12" y="73" font-size="12" font-weight="600" fill="var(--ink)">DataframeView  /comms/topics</text>
+<text x="12" y="87" font-size="11" fill="var(--ink)">rows: topic, type, Hz, expected, age, status</text>
+<text x="12" y="100" font-size="11" fill="var(--ink)">sorted worst first (Foxglove-style)</text>
+<rect x="412" y="58" width="222" height="150" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="418" y="73" font-size="12" font-weight="600" fill="var(--ink)">BarChartView  /comms/hz_ratio</text>
+<text x="418" y="87" font-size="11" fill="var(--ink)">measured / expected per topic</text>
+<rect x="412" y="214" width="222" height="140" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="418" y="229" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView  /comms/*/hz</text>
+<text x="418" y="243" font-size="11" fill="var(--ink)">click a row to plot its Hz</text>
+</svg>
+<ul><li>The table is the star: one row per topic with measured Hz, expected Hz, age of last sample, green/yellow/red; worst on top.</li><li>Rerun can query the log to count samples per window in a DataframeView, but cannot show a live rolling Hz column on its own; plainly: a small logger must write /comms/<topic>/hz. MISSING today.</li><li>Expected rates come from the contract/config, so "slow" is judged against something, not a guess.</li></ul></div>
+<div class="tab"><h3>Status</h3><p class="q">What is each part reporting, and is that report fresh?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="6.0" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="12.0" y="21" font-size="12" font-weight="600" fill="var(--ink)">Status verdict</text>
+<text x="12.0" y="35" font-size="11" fill="var(--ink)">green</text>
+<text x="12.0" y="48" font-size="11" fill="var(--ink)">all parts reporting</text>
+<rect x="164.5" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="170.5" y="21" font-size="12" font-weight="600" fill="var(--ink)">Stale</text>
+<text x="170.5" y="35" font-size="11" fill="var(--ink)">0 parts</text>
+<rect x="323.0" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="329.0" y="21" font-size="12" font-weight="600" fill="var(--ink)">Degraded</text>
+<text x="329.0" y="35" font-size="11" fill="var(--ink)">0</text>
+<rect x="481.5" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="487.5" y="21" font-size="12" font-weight="600" fill="var(--ink)">Faulted</text>
+<text x="487.5" y="35" font-size="11" fill="var(--ink)">0</text>
+<rect x="6" y="58" width="300" height="296" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="12" y="73" font-size="12" font-weight="600" fill="var(--ink)">TextDocumentView  /*/status (table)</text>
+<text x="12" y="87" font-size="11" fill="var(--ink)">one line per part: state, health, age</text>
+<text x="12" y="100" font-size="11" fill="var(--ink)">health shown apart from state</text>
+<rect x="312" y="58" width="322" height="150" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="318" y="73" font-size="12" font-weight="600" fill="var(--ink)">StateTimelineView  /*/status/** , /*/health/**</text>
+<text x="318" y="87" font-size="11" fill="var(--ink)">two lane groups: state, then health</text>
+<rect x="312" y="214" width="322" height="140" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="318" y="229" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView  /*/read/position (selected)</text>
+<text x="318" y="243" font-size="11" fill="var(--ink)">intent (command) vs actual, degrees</text>
+</svg>
+<ul><li>State (what it is doing) and health (is it OK) are separate columns and separate lane groups, never one colour.</li><li>Stale rows are greyed with "last seen 12 s ago", never shown as green. The bottom plot answers intent vs actual for the part you select.</li><li>Exists: part status/health lanes and /read signals (robot_viewer). Selection in Rerun is entity-tree click, not a custom control.</li></ul></div>
+<div class="tab"><h3>Logs</h3><p class="q">What did the robot say, and at what level?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="6.0" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="12.0" y="21" font-size="12" font-weight="600" fill="var(--ink)">Log verdict</text>
+<text x="12.0" y="35" font-size="11" fill="var(--ink)">yellow</text>
+<text x="12.0" y="48" font-size="11" fill="var(--ink)">2 warnings, 0 errors</text>
+<rect x="164.5" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="170.5" y="21" font-size="12" font-weight="600" fill="var(--ink)">Errors</text>
+<text x="170.5" y="35" font-size="11" fill="var(--ink)">0</text>
+<rect x="323.0" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="329.0" y="21" font-size="12" font-weight="600" fill="var(--ink)">Warnings</text>
+<text x="329.0" y="35" font-size="11" fill="var(--ink)">2</text>
+<rect x="481.5" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="487.5" y="21" font-size="12" font-weight="600" fill="var(--ink)">Last error</text>
+<text x="487.5" y="35" font-size="11" fill="var(--ink)">none</text>
+<rect x="6" y="58" width="628" height="236" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="12" y="73" font-size="12" font-weight="600" fill="var(--ink)">TextLogView  /*/events , /*/logs</text>
+<text x="12" y="87" font-size="11" fill="var(--ink)">columns: time, level, entity path, body</text>
+<text x="12" y="100" font-size="11" fill="var(--ink)">level filter on, warnings and up shown first</text>
+<rect x="6" y="300" width="628" height="54" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="12" y="315" font-size="12" font-weight="600" fill="var(--ink)">StateTimelineView  /*/health/**</text>
+<text x="12" y="329" font-size="11" fill="var(--ink)">red/amber ticks show where the problems cluster</text>
+</svg>
+<ul><li>Counts on top are the verdict; the log is the detail, filtered to warning and above by default (turn off to see everything).</li><li>Exists: events, logs and diagnostics text logs per part (robot_viewer panels). Nothing new needed.</li><li>Rerun log views cannot full-text search across entities beyond its own filter box; fine for this, plainly.</li></ul></div>
+<div class="tab"><h3>Diagnostics</h3><p class="q">Which check failed, and what is the measured value?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="6.0" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="12.0" y="21" font-size="12" font-weight="600" fill="var(--ink)">Checks passing</text>
+<text x="12.0" y="35" font-size="11" fill="var(--ink)">37 of 38</text>
+<rect x="164.5" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="170.5" y="21" font-size="12" font-weight="600" fill="var(--ink)">Failing gate</text>
+<text x="170.5" y="35" font-size="11" fill="var(--ink)">arm temp &lt; 70 C</text>
+<rect x="323.0" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="329.0" y="21" font-size="12" font-weight="600" fill="var(--ink)">Worst margin</text>
+<text x="329.0" y="35" font-size="11" fill="var(--ink)">4 C</text>
+<rect x="481.5" y="6" width="152.5" height="46" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="487.5" y="21" font-size="12" font-weight="600" fill="var(--ink)">Checked</text>
+<text x="487.5" y="35" font-size="11" fill="var(--ink)">0.5 s ago</text>
+<rect x="6" y="58" width="310" height="296" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="12" y="73" font-size="12" font-weight="600" fill="var(--ink)">DataframeView  /*/diagnostics</text>
+<text x="12" y="87" font-size="11" fill="var(--ink)">check, measured, limit, margin, verdict</text>
+<text x="12" y="100" font-size="11" fill="var(--ink)">failing first</text>
+<rect x="322" y="58" width="312" height="150" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="328" y="73" font-size="12" font-weight="600" fill="var(--ink)">BarChartView  /diagnostics/margin</text>
+<text x="328" y="87" font-size="11" fill="var(--ink)">margin to limit per check; bar turns amber only if under 10 %</text>
+<rect x="322" y="214" width="312" height="140" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="328" y="229" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView  /*/diagnostics/value</text>
+<text x="328" y="243" font-size="11" fill="var(--ink)">selected check vs its limit line</text>
+</svg>
+<ul><li>A check is a named gate (plain words, code id in brackets, e.g. "arm temperature [thermal.arm_max]") with measured value, limit and margin.</li><li>Exists: diagnostics text lines. MISSING: structured numeric diagnostics (value, limit) so tables and margins can be computed instead of read from text.</li></ul></div>
+<div class="tab"><h3>Alerts (extra)</h3><p class="q">What needs a human right now?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="6" y="6" width="628" height="60" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="12" y="21" font-size="12" font-weight="600" fill="var(--ink)">TextDocumentView  /monitor/alerts</text>
+<text x="12" y="35" font-size="11" fill="var(--ink)">one sentence: &quot;All clear&quot; or the single worst problem and the gate</text>
+<text x="12" y="48" font-size="11" fill="var(--ink)">empty when green</text>
+<rect x="6" y="72" width="628" height="282" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="12" y="87" font-size="12" font-weight="600" fill="var(--ink)">TextLogView  /monitor/alerts_history</text>
+<text x="12" y="101" font-size="11" fill="var(--ink)">acknowledged and past alerts with times</text>
+</svg>
+<ul><li>Calm default: when nothing is wrong this tab says "All clear" and nothing else. MISSING: an alert aggregator writing /monitor/alerts from the worst gate of every tab.</li></ul></div>
+<div class="trade"><h3>Trade-offs</h3><ul><li>Needs one small "monitor" logger to write verdicts, uptime, utilization and per-topic Hz (/monitor/**, /comms/**); today only per-part status/health exists.</li><li>Verdict logic (which gate turns a tile yellow or red) must be written down once and shared, or tiles lie.</li><li>The same verdict row on every tab costs about 13 percent of the height; detail panes are smaller than in the other lenses.</li><li>Tile click-to-jump is not native in Rerun; the tile names the tab, the user clicks the tab.</li></ul></div>
+</section>
+<section class="proposal" id="p2">
+<h2>2 · Spatial-first: paint it on the robot</h2>
+<p class="thesis">The 3D scene is the anchor of every tab; health, state, comms rate, logs and the running behaviour-tree node are painted onto links, sensors and frusta, with tables only as detail beside it.</p>
+<p class="best">Best at: seeing WHERE a problem is and what the robot is physically doing, with no name-lookup · Weakest at: robots with little geometry, and dense numeric tables (comms, logs); needs a lot of new per-entity data.</p>
+<div class="tab"><h3>Overview</h3><p class="q">Is it OK, and where is it doing what?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="2" y="2" width="636" height="356" rx="6" fill="none" stroke="var(--line)"/>
+<rect x="8" y="8" width="400" height="344" rx="4" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="16" y="25" font-size="12" fill="var(--ink)" font-weight="bold">Spatial3DView  /world  (anchor)</text>
+<text x="16" y="40" font-size="11" fill="var(--ink)">robot links tinted by health: grey ok, amber warn, red fault</text>
+<text x="16" y="55" font-size="11" fill="var(--ink)">tool label: [BT node] + gripper state</text>
+<text x="16" y="70" font-size="11" fill="var(--ink)">camera frusta: green = fresh, grey = stale</text>
+<text x="16" y="85" font-size="11" fill="var(--ink)">belt / targets / planned path (intent) vs actual</text>
+<rect x="416" y="8" width="216" height="60" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="25" font-size="12" fill="var(--ink)" font-weight="bold">TextDocumentView  /notes/verdict</text>
+<text x="424" y="40" font-size="11" fill="var(--ink)">one line: OK / DEGRADED / FAULT + gate</text>
+<rect x="416" y="76" width="216" height="70" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="93" font-size="12" fill="var(--ink)" font-weight="bold">TextDocumentView  /notes/summary</text>
+<text x="424" y="108" font-size="11" fill="var(--ink)">uptime, utilization %, picks/min</text>
+<rect x="416" y="154" width="216" height="104" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="171" font-size="12" fill="var(--ink)" font-weight="bold">Spatial2DView  /image/main</text>
+<text x="424" y="186" font-size="11" fill="var(--ink)">main camera + detections</text>
+<rect x="416" y="266" width="216" height="86" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="283" font-size="12" fill="var(--ink)" font-weight="bold">Spatial2DView  /image/observer</text>
+<text x="424" y="298" font-size="11" fill="var(--ink)">observability cam (if present)</text>
+</svg>
+<ul><li>The scene IS the status: every other tab is this same 3D view with a different paint layer. Health tint comes from /diagnostics per link; verdict line is the one calm answer.</li><li>Summary numbers are text only (Rerun has no KPI tiles). Click a link: Rerun selection panel shows its entity detail (progressive disclosure).</li><li>Data: /world poses + images EXIST; health tint, /notes/verdict, uptime/utilization MISSING (need a small aggregator logging them).</li></ul></div>
+<div class="tab"><h3>Behaviour Tree</h3><p class="q">Which node is running, and where in the cell is it acting?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="2" y="2" width="636" height="356" rx="6" fill="none" stroke="var(--line)"/>
+<rect x="8" y="8" width="400" height="344" rx="4" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="16" y="25" font-size="12" fill="var(--ink)" font-weight="bold">Spatial3DView  /world  (anchor)</text>
+<text x="16" y="40" font-size="11" fill="var(--ink)">tool + target labelled with the running leaf [BT node]</text>
+<text x="16" y="55" font-size="11" fill="var(--ink)">path segment coloured by node: running=blue, failed=red</text>
+<text x="16" y="70" font-size="11" fill="var(--ink)">ghost of the intended pose vs actual arm</text>
+<rect x="416" y="8" width="216" height="200" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="25" font-size="12" fill="var(--ink)" font-weight="bold">GraphView  /bt/graph</text>
+<text x="424" y="40" font-size="11" fill="var(--ink)">tree nodes; running highlighted</text>
+<text x="424" y="55" font-size="11" fill="var(--ink)">failed node red, others grey</text>
+<text x="424" y="70" font-size="11" fill="var(--ink)">(node coloring via logged colors)</text>
+<rect x="416" y="216" width="216" height="136" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="233" font-size="12" fill="var(--ink)" font-weight="bold">TimeSeriesView  /bt/status</text>
+<text x="424" y="248" font-size="11" fill="var(--ink)">per-node status lane over time</text>
+<text x="424" y="263" font-size="11" fill="var(--ink)">[StateTimeline lanes]</text>
+</svg>
+<ul><li>Click a graph node: 3D view draws only what that node touches (its target, its checks) - needs per-node entity paths /world/bt/<node>.</li><li>Tick history lanes sit small; the 3D view answers 'what is it doing', the graph answers 'why this branch'.</li><li>Data: BT status per tick MISSING in robot_msgs viz layout today (pick_pipeline logs stage states, not the tree); graph layout of a BT is possible in GraphView but static-ish.</li></ul></div>
+<div class="tab"><h3>System Comms</h3><p class="q">Is every sensor and command link alive, and how fast?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="2" y="2" width="636" height="356" rx="6" fill="none" stroke="var(--line)"/>
+<rect x="8" y="8" width="400" height="344" rx="4" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="16" y="25" font-size="12" fill="var(--ink)" font-weight="bold">Spatial3DView  /world  (anchor)</text>
+<text x="16" y="40" font-size="11" fill="var(--ink)">each sensor drawn at its pose, labelled 'name  Hz  age ms'</text>
+<text x="16" y="55" font-size="11" fill="var(--ink)">label green when on rate, amber when slow, grey when stale</text>
+<text x="16" y="70" font-size="11" fill="var(--ink)">command arrow from controller to arm: coloured by latency</text>
+<text x="16" y="85" font-size="11" fill="var(--ink)">camera frusta width = frame rate</text>
+<rect x="416" y="8" width="216" height="212" rx="4" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="424" y="25" font-size="12" fill="var(--ink)" font-weight="bold">DataframeView  /comms/*</text>
+<text x="424" y="40" font-size="11" fill="var(--ink)">Foxglove-style topic table:</text>
+<text x="424" y="55" font-size="11" fill="var(--ink)">topic | type | Hz | age | drops</text>
+<text x="424" y="70" font-size="11" fill="var(--ink)">sorted worst first</text>
+<rect x="416" y="228" width="216" height="124" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="245" font-size="12" fill="var(--ink)" font-weight="bold">TimeSeriesView  /comms/hz/*</text>
+<text x="424" y="260" font-size="11" fill="var(--ink)">rate per topic, selected row</text>
+<text x="424" y="275" font-size="11" fill="var(--ink)">(dashed = expected rate)</text>
+</svg>
+<ul><li>The table is the Foxglove replacement; the 3D labels let you see WHICH physical thing is the slow topic without reading names.</li><li>Row click selects the entity; the 3D view highlights its sensor.</li><li>Data: per-topic Hz / age / drops MISSING (needs a topic monitor logging /comms/<topic>/{hz,age_ms,drops}); expected rates need config. Table sort/filter in DataframeView is limited.</li></ul></div>
+<div class="tab"><h3>Status</h3><p class="q">What state is each part in, and is that state healthy?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="2" y="2" width="636" height="356" rx="6" fill="none" stroke="var(--line)"/>
+<rect x="8" y="8" width="400" height="344" rx="4" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="16" y="25" font-size="12" fill="var(--ink)" font-weight="bold">Spatial3DView  /world  (anchor)</text>
+<text x="16" y="40" font-size="11" fill="var(--ink)">links: colour = state (idle, moving, holding, fault)</text>
+<text x="16" y="55" font-size="11" fill="var(--ink)">outline = health (kept separate from state)</text>
+<text x="16" y="70" font-size="11" fill="var(--ink)">ring around tool = gripper open/closed</text>
+<text x="16" y="85" font-size="11" fill="var(--ink)">joint angle labels in degrees on hover</text>
+<rect x="416" y="8" width="216" height="150" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="25" font-size="12" fill="var(--ink)" font-weight="bold">TextDocumentView  /notes/state</text>
+<text x="424" y="40" font-size="11" fill="var(--ink)">robot state, mode, intent vs actual</text>
+<text x="424" y="55" font-size="11" fill="var(--ink)">e-stop, enabled, homed</text>
+<rect x="416" y="166" width="216" height="186" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="183" font-size="12" fill="var(--ink)" font-weight="bold">TimeSeriesView  /joints/*  (deg)</text>
+<text x="424" y="198" font-size="11" fill="var(--ink)">commanded vs measured, tabs of 8</text>
+<text x="424" y="213" font-size="11" fill="var(--ink)">error band shaded; selected joint</text>
+</svg>
+<ul><li>State is colour fill, health is outline - never one colour doing both jobs (Zach's rule).</li><li>Intent vs actual: ghost arm at commanded pose over the real arm; gap visible instantly.</li><li>Data: joint commanded/measured + state text EXIST (bam_cell_arm); ghost pose and per-link state MISSING as separate entities.</li></ul></div>
+<div class="tab"><h3>Logs</h3><p class="q">What was said, and where on the robot did it happen?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="2" y="2" width="636" height="356" rx="6" fill="none" stroke="var(--line)"/>
+<rect x="8" y="8" width="400" height="344" rx="4" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="16" y="25" font-size="12" fill="var(--ink)" font-weight="bold">Spatial3DView  /world  (anchor)</text>
+<text x="16" y="40" font-size="11" fill="var(--ink)">log events pinned as text labels at the entity they name</text>
+<text x="16" y="55" font-size="11" fill="var(--ink)">level dot: info grey, warn amber, error red</text>
+<text x="16" y="70" font-size="11" fill="var(--ink)">pins fade with age; scrub to the moment</text>
+<text x="16" y="85" font-size="11" fill="var(--ink)">(unlocated logs sit at the world origin)</text>
+<rect x="416" y="8" width="216" height="344" rx="4" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="424" y="25" font-size="12" fill="var(--ink)" font-weight="bold">TextLogView  /logs/**</text>
+<text x="424" y="40" font-size="11" fill="var(--ink)">wall time, entity path, level, body</text>
+<text x="424" y="55" font-size="11" fill="var(--ink)">filter: level >= warn by default</text>
+<text x="424" y="70" font-size="11" fill="var(--ink)">click row: playhead jumps, pin in 3D</text>
+</svg>
+<ul><li>The log list is the detail; the 3D pins answer 'where'. Quiet by default (warn+ only), info on demand.</li><li>Data: TextLog EXISTS. Pin position MISSING: logs would need an optional /world/log_pins/<name> point logged with the same time; Rerun cannot link a log row to a 3D spot by itself.</li><li>Weak spot: pinning is manual per log source.</li></ul></div>
+<div class="tab"><h3>Diagnostics</h3><p class="q">Which part is unhealthy, and what is the evidence?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="2" y="2" width="636" height="356" rx="6" fill="none" stroke="var(--line)"/>
+<rect x="8" y="8" width="400" height="344" rx="4" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="16" y="25" font-size="12" fill="var(--ink)" font-weight="bold">Spatial3DView  /world  (anchor)</text>
+<text x="16" y="40" font-size="11" fill="var(--ink)">links tinted by health (same layer as Overview)</text>
+<text x="16" y="55" font-size="11" fill="var(--ink)">motor temp / current as a heat colour per link</text>
+<text x="16" y="70" font-size="11" fill="var(--ink)">selected part: bounding box + evidence label</text>
+<text x="16" y="85" font-size="11" fill="var(--ink)">unhealthy sensors: red frustum</text>
+<rect x="416" y="8" width="216" height="168" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="25" font-size="12" fill="var(--ink)" font-weight="bold">TextDocument /diagnostics/summary</text>
+<text x="424" y="40" font-size="11" fill="var(--ink)">ok / warn / error counts</text>
+<text x="424" y="55" font-size="11" fill="var(--ink)">failing checks, named gate</text>
+<rect x="416" y="184" width="216" height="168" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="201" font-size="12" fill="var(--ink)" font-weight="bold">TimeSeriesView  /diagnostics/<part>/*</text>
+<text x="424" y="216" font-size="11" fill="var(--ink)">temp (deg C), current, error</text>
+<text x="424" y="231" font-size="11" fill="var(--ink)">thresholds as dashed lines</text>
+</svg>
+<ul><li>Same scene, health layer on, nothing else: the eye finds the red part, then the right panes show why.</li><li>Data: motor temperature / current series exist in robot_thermal_performance but are NOT in this recording; /diagnostics DiagnosticStatus viz layer MISSING.</li></ul></div>
+<div class="tab"><h3>Layers (extra, small)</h3><p class="q">Which paint layer is on?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="2" y="2" width="636" height="356" rx="6" fill="none" stroke="var(--line)"/>
+<rect x="8" y="8" width="400" height="344" rx="4" fill="var(--pane)" stroke="var(--accent)" stroke-width="2.5"/>
+<text x="16" y="25" font-size="12" fill="var(--ink)" font-weight="bold">Spatial3DView  /world  (anchor)</text>
+<text x="16" y="40" font-size="11" fill="var(--ink)">shared control, shown in every tab: Health / State / Comms / Logs / BT</text>
+<text x="16" y="55" font-size="11" fill="var(--ink)">one blueprint visibility toggle per layer (entity subtree on/off)</text>
+<rect x="416" y="8" width="216" height="344" rx="4" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="424" y="25" font-size="12" fill="var(--ink)" font-weight="bold">Rerun selection / blueprint panel</text>
+<text x="424" y="40" font-size="11" fill="var(--ink)">layer toggles = entity-path visibility</text>
+<text x="424" y="55" font-size="11" fill="var(--ink)">presets per tab</text>
+</svg>
+<ul><li>Not a real tab: how the paint layers are switched. Rerun can show/hide entity subtrees per view, so each tab is the same 3D view with a different set visible.</li><li>Limit: Rerun blueprints cannot build an in-view toggle bar; the toggles live in the blueprint panel, not on the canvas.</li></ul></div>
+<div class="trade"><h3>Trade-offs</h3><ul><li>Strength: one mental model - the same picture in every tab, only the paint layer changes; non-experts read it without topic names.</li><li>Cost: every signal needs a spatial home (entity path with a pose). Abstract things (comms to a cloud service, BT logic) have no place on the robot and fall back to the side panes.</li><li>Rerun limits: no in-canvas toggles or KPI tiles; per-link colour needs us to log coloured geometry ourselves rather than recolour the URDF.</li><li>Most new data of the five lenses: health, state, comms rate and log pins all need position-tagged logging (MISSING today).</li></ul></div>
+</section><section class="proposal" id="p3">
+<h2>3 · Time-first oscilloscope</h2>
+<p class="thesis">Every tab is a stack of aligned swimlanes on one shared time axis; the playhead is the main control, and 3D and camera simply show the moment you are pointing at.</p>
+<p class="best">Best at: seeing cause and effect, intent vs actual, post-mortems, and Rerun-native (state lanes, time series, shared timeline) · Weakest at: instant "is it OK" for a non-expert, and the spatial picture is small.</p>
+<div class="tab"><h3>Overview</h3><p class="q">Is it fine right now, and what has it been doing for the last minutes?</p>
+<svg viewBox="0 0 640 360" class="wire" xmlns="http://www.w3.org/2000/svg">
+<rect x="4" y="4" width="632" height="40" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="19" font-size="12" font-weight="bold" fill="var(--ink)">Verdict row · TextDocumentView /notes/verdict</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">OK · running · 98% up · utilization 61% · worst gate: comms (green)</text>
+<rect x="4" y="48" width="200" height="140" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="63" font-size="12" font-weight="bold" fill="var(--ink)">Spatial3DView</text>
+<text x="10" y="77" font-size="11" fill="var(--ink)">/world/** all data</text>
+<rect x="4" y="192" width="200" height="138" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="207" font-size="12" font-weight="bold" fill="var(--ink)">Spatial2DView</text>
+<text x="10" y="221" font-size="11" fill="var(--ink)">/image/main · /image/obs (tab)</text>
+<rect x="208" y="48" width="428" height="56" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="214" y="63" font-size="12" font-weight="bold" fill="var(--ink)">StateTimelineView /robot/state</text>
+<text x="214" y="77" font-size="11" fill="var(--ink)">lanes: mode · intent (BT) · health</text>
+<rect x="208" y="108" width="428" height="64" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="214" y="123" font-size="12" font-weight="bold" fill="var(--ink)">TimeSeriesView /stats/utilization</text>
+<text x="214" y="137" font-size="11" fill="var(--ink)">utilization % · uptime % (rolling)</text>
+<rect x="208" y="176" width="428" height="76" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="214" y="191" font-size="12" font-weight="bold" fill="var(--ink)">TimeSeriesView /comms/rate/*</text>
+<text x="214" y="205" font-size="11" fill="var(--ink)">key topics Hz, one line each</text>
+<rect x="208" y="256" width="428" height="74" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="214" y="271" font-size="12" font-weight="bold" fill="var(--ink)">TextLogView /logs (warn+)</text>
+<text x="214" y="285" font-size="11" fill="var(--ink)">last warnings, click = jump playhead</text>
+<rect x="4" y="334" width="632" height="22" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="349" font-size="12" font-weight="bold" fill="var(--ink)">Shared time axis [timeline t] · playhead + incident ticks · every pane follows</text>
+</svg>
+<ul><li>Top: one verdict line [TextDocumentView /notes/verdict] (state + health separate, each fresh or marked stale).</li><li>Left: 3D scene + main camera (second tab = observability camera when it exists). Right: three aligned lanes (state, utilization, rates) and a warn-only log tail.</li><li>Interaction: drag the shared playhead; 3D, camera and lanes all replay that moment.</li><li>Data: /world, /image/main, state via robot_msgs exist; /stats/utilization, /comms/rate/*, /notes/verdict MISSING (a small summariser node must compute them).</li></ul></div>
+<div class="tab"><h3>Behaviour Tree</h3><p class="q">What was the robot trying to do, and when did each step start, succeed or fail?</p>
+<svg viewBox="0 0 640 360" class="wire" xmlns="http://www.w3.org/2000/svg">
+<rect x="4" y="4" width="632" height="40" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="19" font-size="12" font-weight="bold" fill="var(--ink)">Verdict row · TextDocumentView /notes/verdict</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">now: PickLoop > Grasp (running 2.1 s)</text>
+<rect x="4" y="48" width="180" height="282" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="63" font-size="12" font-weight="bold" fill="var(--ink)">TextDocumentView /bt/tree</text>
+<text x="10" y="77" font-size="11" fill="var(--ink)">tree at the playhead, node + status</text>
+<rect x="188" y="48" width="448" height="200" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="194" y="63" font-size="12" font-weight="bold" fill="var(--ink)">StateTimelineView /bt/&lt;node&gt;/status</text>
+<text x="194" y="77" font-size="11" fill="var(--ink)">one lane per node: idle · running · success · failure</text>
+<rect x="188" y="252" width="448" height="78" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="194" y="267" font-size="12" font-weight="bold" fill="var(--ink)">TimeSeriesView /bt/tick_ms</text>
+<text x="194" y="281" font-size="11" fill="var(--ink)">tick duration; spikes = stalls</text>
+<rect x="4" y="334" width="632" height="22" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="349" font-size="12" font-weight="bold" fill="var(--ink)">Shared time axis [timeline t] · playhead + incident ticks · every pane follows</text>
+</svg>
+<ul><li>Core: one swimlane per tree node on the time axis (running / success / failure), so a retry loop reads as a repeating pattern.</li><li>Left: the tree as text at the playhead; clicking a lane selects the node. Tick duration below shows stalls.</li><li>Intent vs actual: the BT lane sits directly above joint tracking (Status tab) on the same axis.</li><li>Data: BT status per node (/bt/*) is MISSING as logged entities; BehaviorTree.CPP can publish it, needs a logger; /world exists.</li></ul></div>
+<div class="tab"><h3>System Comms</h3><p class="q">Is every topic alive at the rate it should be, and when did one go quiet?</p>
+<svg viewBox="0 0 640 360" class="wire" xmlns="http://www.w3.org/2000/svg">
+<rect x="4" y="4" width="632" height="40" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="19" font-size="12" font-weight="bold" fill="var(--ink)">Verdict row · TextDocumentView</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">14 of 15 topics on rate · 1 late [/camera/main 22 Hz, want 30]</text>
+<rect x="4" y="48" width="632" height="130" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="10" y="63" font-size="12" font-weight="bold" fill="var(--ink)">DataframeView /comms/table</text>
+<text x="10" y="77" font-size="11" fill="var(--ink)">Foxglove-style: topic · type · Hz · want Hz · age · latency · lag state (sortable)</text>
+<rect x="4" y="182" width="632" height="70" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="197" font-size="12" font-weight="bold" fill="var(--ink)">StateTimelineView /comms/&lt;topic&gt;/ok</text>
+<text x="10" y="211" font-size="11" fill="var(--ink)">one lane per topic: on rate · late · silent</text>
+<rect x="4" y="256" width="632" height="74" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="271" font-size="12" font-weight="bold" fill="var(--ink)">TimeSeriesView /comms/rate/*</text>
+<text x="10" y="285" font-size="11" fill="var(--ink)">Hz per topic, latency ms; select rows in table to show</text>
+<rect x="4" y="334" width="632" height="22" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="349" font-size="12" font-weight="bold" fill="var(--ink)">Shared time axis [timeline t] · playhead + incident ticks · every pane follows</text>
+</svg>
+<ul><li>Table = the missing Foxglove Hz view: DataframeView on /comms/table, latest row per topic at the playhead.</li><li>Below, the same topics as lanes then lines: a dropout shows as a red block exactly where the arm stuttered.</li><li>Honest limit: Rerun tables are not live-sortable styled grids; sorting is by query, no colour per cell (state lanes carry the colour).</li><li>Data: all MISSING; needs a topic-stats collector (ROS 2 topic hz equivalent / dora port counters) logging /comms/*.</li></ul></div>
+<div class="tab"><h3>Status</h3><p class="q">What state is it in, and does the arm do what it was told?</p>
+<svg viewBox="0 0 640 360" class="wire" xmlns="http://www.w3.org/2000/svg">
+<rect x="4" y="4" width="632" height="40" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="19" font-size="12" font-weight="bold" fill="var(--ink)">Verdict row · TextDocumentView /notes/verdict</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">enabled · mode AUTO · no faults · tracking error 0.4 deg</text>
+<rect x="4" y="48" width="632" height="66" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="63" font-size="12" font-weight="bold" fill="var(--ink)">StateTimelineView /robot/state</text>
+<text x="10" y="77" font-size="11" fill="var(--ink)">lanes: mode · enabled · e-stop · gripper</text>
+<rect x="4" y="118" width="632" height="100" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="10" y="133" font-size="12" font-weight="bold" fill="var(--ink)">TimeSeriesView /joints/&lt;j&gt;/{commanded,measured}_deg</text>
+<text x="10" y="147" font-size="11" fill="var(--ink)">intent vs actual; tab strip per joint group</text>
+<rect x="4" y="222" width="632" height="50" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="237" font-size="12" font-weight="bold" fill="var(--ink)">TimeSeriesView /joints/error_deg</text>
+<text x="10" y="251" font-size="11" fill="var(--ink)">tracking error, one line per joint</text>
+<rect x="4" y="276" width="632" height="54" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="291" font-size="12" font-weight="bold" fill="var(--ink)">TimeSeriesView /robot/{speed,load}</text>
+<text x="10" y="305" font-size="11" fill="var(--ink)">tool speed, payload, utilization</text>
+<rect x="4" y="334" width="632" height="22" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="349" font-size="12" font-weight="bold" fill="var(--ink)">Shared time axis [timeline t] · playhead + incident ticks · every pane follows</text>
+</svg>
+<ul><li>Lanes first (what mode), then commanded vs measured degrees, then the gap between them: three rows, one axis.</li><li>Progressive disclosure: joints collapsed to a summary line; Tabs container opens the per-joint plots.</li><li>Angles in degrees on screen; data stays SI.</li><li>Data: session/state text and joint commanded/measured exist today (current screenshot); error_deg and e-stop/enabled lanes MISSING (derive from existing).</li></ul></div>
+<div class="tab"><h3>Logs</h3><p class="q">What did the system say, around the moment something went wrong?</p>
+<svg viewBox="0 0 640 360" class="wire" xmlns="http://www.w3.org/2000/svg">
+<rect x="4" y="4" width="632" height="40" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="19" font-size="12" font-weight="bold" fill="var(--ink)">Verdict row · TextDocumentView</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">0 errors · 3 warnings in last 10 min</text>
+<rect x="4" y="48" width="632" height="64" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="63" font-size="12" font-weight="bold" fill="var(--ink)">TimeSeriesView /logs/count/{error,warn,info}</text>
+<text x="10" y="77" font-size="11" fill="var(--ink)">log volume per second; spikes mark where to look</text>
+<rect x="4" y="116" width="632" height="50" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="131" font-size="12" font-weight="bold" fill="var(--ink)">StateTimelineView /robot/state</text>
+<text x="10" y="145" font-size="11" fill="var(--ink)">same state lane for context</text>
+<rect x="4" y="170" width="632" height="160" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="10" y="185" font-size="12" font-weight="bold" fill="var(--ink)">TextLogView /logs/**</text>
+<text x="10" y="199" font-size="11" fill="var(--ink)">wall time · entity path · level · body; level filter; follows playhead</text>
+<rect x="4" y="334" width="632" height="22" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="349" font-size="12" font-weight="bold" fill="var(--ink)">Shared time axis [timeline t] · playhead + incident ticks · every pane follows</text>
+</svg>
+<ul><li>Log volume as a line on the axis: click a spike, the TextLog jumps to those lines.</li><li>State lane above gives context (was it moving when the warning fired?).</li><li>Rerun filters by level and entity path in the view; plain-text search is limited.</li><li>Data: TextLog exists today; /logs/count/* MISSING (counts derived from the logs).</li></ul></div>
+<div class="tab"><h3>Diagnostics</h3><p class="q">Is any component getting unhealthy before it fails (heat, current, errors)?</p>
+<svg viewBox="0 0 640 360" class="wire" xmlns="http://www.w3.org/2000/svg">
+<rect x="4" y="4" width="632" height="40" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="19" font-size="12" font-weight="bold" fill="var(--ink)">Verdict row · TextDocumentView</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">health green · worst: motor_3 temp 61 C (limit 80, gate: thermal)</text>
+<rect x="4" y="48" width="632" height="120" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="10" y="63" font-size="12" font-weight="bold" fill="var(--ink)">StateTimelineView /health/&lt;component&gt;</text>
+<text x="10" y="77" font-size="11" fill="var(--ink)">one lane per component: ok green · warn amber · error red · stale grey</text>
+<rect x="4" y="172" width="316" height="158" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="187" font-size="12" font-weight="bold" fill="var(--ink)">TimeSeriesView /diag/temp_c/*</text>
+<text x="10" y="201" font-size="11" fill="var(--ink)">motor temps vs limit line</text>
+<rect x="320" y="172" width="316" height="158" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="326" y="187" font-size="12" font-weight="bold" fill="var(--ink)">TimeSeriesView /diag/{current_a,voltage_v}</text>
+<text x="326" y="201" font-size="11" fill="var(--ink)">current, bus voltage, error counters</text>
+<rect x="4" y="334" width="632" height="22" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="349" font-size="12" font-weight="bold" fill="var(--ink)">Shared time axis [timeline t] · playhead + incident ticks · every pane follows</text>
+</svg>
+<ul><li>Health lanes (separate from the state lanes in Status) show when each component turned amber or red.</li><li>Raw measurements below with the limit drawn as a line; the verdict names the gate that is closest.</li><li>Stale readings turn grey, never green.</li><li>Data: /health (StateTimelineView) exists in robot_state dashboard; temp/current per motor MISSING in the live bam_cell_arm recording (check robot_thermal_performance).</li></ul></div>
+<div class="trade"><h3>Trade-offs</h3><ul><li>Plus: uses what Rerun does best (one timeline shared by every view), so scrubbing is free and replay equals live.</li><li>Plus: a retry loop, a comms dropout and a stutter line up vertically, so the cause is visible without reading logs.</li><li>Minus: the verdict is a text line, not big tiles; lanes need reading, so a first-time viewer has less of a one-glance answer than a status board.</li><li>Minus: much of the lane data (/comms, /bt, /stats) is MISSING and needs a small summariser that logs state per node/topic.</li><li>Cannot do in Rerun: sortable coloured tables, a draggable pane-linked "click lane selects tree node" (the tree text will not highlight; selection is by lane name only).</li></ul></div></section><section class="proposal" id="p4">
+<h2>4 · Health Tree</h2><p class="thesis">One tree, system to subsystem to component, with a green/yellow/red verdict on every node; every tab is the same tree filtered to one concern, detail on the right.</p>
+<p class="best">Best at: finding WHICH part is the problem in seconds, scales to any robot (new robot = new branches) · Weakest at: seeing the whole motion at once, and Rerun cannot make a clicked tree node steer the other panes (see trade-offs).</p>
+<div class="tab"><h3>Overview</h3><p class="q">Is the cell OK, and if not, which branch?</p><svg viewBox="0 0 640 360" class="wire"><rect x="8" y="8" width="200" height="344" rx="4" fill="var(--pane)" style="stroke:var(--accent);stroke-width:2.5"/><text x="16" y="25" font-size="12" font-weight="600" fill="var(--ink)">Health tree</text><text x="16" y="42" font-size="11" fill="var(--ink)"></text><text x="16" y="57" font-size="11" fill="var(--ink)">[G] cell [system]</text><text x="16" y="72" font-size="11" fill="var(--ink)">  [G] arm [arm]</text><text x="16" y="87" font-size="11" fill="var(--ink)">    [G] joints 1-8</text><text x="16" y="102" font-size="11" fill="var(--ink)">    [Y] gripper</text><text x="16" y="117" font-size="11" fill="var(--ink)">  [G] camera</text><text x="16" y="132" font-size="11" fill="var(--ink)">  [G] bt</text><text x="16" y="147" font-size="11" fill="var(--ink)">  [G] comms</text><rect x="216" y="8" width="416" height="70" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="25" font-size="12" font-weight="600" fill="var(--ink)">Verdict + stats (TextDocumentView)</text><text x="224" y="42" font-size="11" fill="var(--ink)">cell: GREEN  [gate: all children green]</text><text x="224" y="57" font-size="11" fill="var(--ink)">uptime 98.2%  utilization 61%  state PICKING</text><rect x="216" y="86" width="260" height="170" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="103" font-size="12" font-weight="600" fill="var(--ink)">Spatial3DView</text><text x="224" y="120" font-size="11" fill="var(--ink)">/world/** (arm links coloured by node verdict)</text><rect x="484" y="86" width="148" height="82" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="492" y="103" font-size="12" font-weight="600" fill="var(--ink)">Spatial2DView</text><text x="492" y="120" font-size="11" fill="var(--ink)">/image/main</text><rect x="484" y="174" width="148" height="82" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="492" y="191" font-size="12" font-weight="600" fill="var(--ink)">Spatial2DView</text><text x="492" y="208" font-size="11" fill="var(--ink)">/image/observer (if present)</text><rect x="216" y="264" width="416" height="88" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="281" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView</text><text x="224" y="298" font-size="11" fill="var(--ink)">/health/*/score (one line per subsystem, 0-1)</text></svg><ul><li>Left tree is the answer: worst child bubbles up to the parent, so one red leaf turns its whole branch yellow/red. Collapsed by default: only top two levels shown (progressive disclosure).</li><li>Right side is the context for it: 3D scene, cameras, uptime/utilization, and a score history so a dip is visible in time.</li><li>Data: 3D, images, state exist. MISSING: a /health/&lt;node&gt; verdict stream and uptime/utilization numbers (new HealthNode message; see Diagnostics).</li></ul></div>
+<div class="tab"><h3>Behaviour Tree</h3><p class="q">Which branch of the behaviour tree is running, and which node failed?</p><svg viewBox="0 0 640 360" class="wire"><rect x="8" y="8" width="200" height="344" rx="4" fill="var(--pane)" style="stroke:var(--accent);stroke-width:2.5"/><text x="16" y="25" font-size="12" font-weight="600" fill="var(--ink)">Behaviour tree as health tree</text><text x="16" y="42" font-size="11" fill="var(--ink)"></text><text x="16" y="57" font-size="11" fill="var(--ink)">[G] root</text><text x="16" y="72" font-size="11" fill="var(--ink)">  [G] pick sequence</text><text x="16" y="87" font-size="11" fill="var(--ink)">    [G] find object</text><text x="16" y="102" font-size="11" fill="var(--ink)">    [R] plan grasp  FAILED</text><text x="16" y="117" font-size="11" fill="var(--ink)">    [-] close gripper</text><text x="16" y="132" font-size="11" fill="var(--ink)">  [G] monitors</text><text x="16" y="147" font-size="11" fill="var(--ink)">    [G] belt clear</text><rect x="216" y="8" width="416" height="130" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="25" font-size="12" font-weight="600" fill="var(--ink)">TextDocumentView</text><text x="224" y="42" font-size="11" fill="var(--ink)">selected node: plan grasp [bt/plan_grasp]</text><text x="224" y="57" font-size="11" fill="var(--ink)">status FAILURE  ticks 41  last change 12:03:07</text><text x="224" y="72" font-size="11" fill="var(--ink)">reason: no IK solution (reach)</text><rect x="216" y="146" width="416" height="110" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="163" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView (state lanes)</text><text x="224" y="180" font-size="11" fill="var(--ink)">/bt/&lt;node&gt;/status as lanes: idle / running / ok / fail</text><rect x="216" y="264" width="416" height="88" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="281" font-size="12" font-weight="600" fill="var(--ink)">TextLogView</text><text x="224" y="298" font-size="11" fill="var(--ink)">/logs filtered to this node</text></svg><ul><li>Same tree widget, but nodes are BT nodes; status maps to colour (running = blue-neutral, success green, failure red). Intent (what BT wants) vs actual (robot state) sits in the node detail.</li><li>Pick a node to see its status history and only its log lines.</li><li>Data: BT status per node MISSING as robot_msgs (BT engine is BehaviorTree.CPP; needs a node-status publisher). pick_pipeline already draws state lanes for the pick stages.</li></ul></div>
+<div class="tab"><h3>System Comms</h3><p class="q">Which topic is late, silent or slow?</p><svg viewBox="0 0 640 360" class="wire"><rect x="8" y="8" width="200" height="344" rx="4" fill="var(--pane)" style="stroke:var(--accent);stroke-width:2.5"/><text x="16" y="25" font-size="12" font-weight="600" fill="var(--ink)">Comms tree</text><text x="16" y="42" font-size="11" fill="var(--ink)"></text><text x="16" y="57" font-size="11" fill="var(--ink)">[G] comms</text><text x="16" y="72" font-size="11" fill="var(--ink)">  [G] sensors</text><text x="16" y="87" font-size="11" fill="var(--ink)">    [G] camera 30 Hz</text><text x="16" y="102" font-size="11" fill="var(--ink)">    [Y] encoders 480 Hz</text><text x="16" y="117" font-size="11" fill="var(--ink)">  [G] commands</text><text x="16" y="132" font-size="11" fill="var(--ink)">  [G] state out</text><rect x="216" y="8" width="416" height="200" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="25" font-size="12" font-weight="600" fill="var(--ink)">DataframeView (Foxglove-style table)</text><text x="224" y="42" font-size="11" fill="var(--ink)">topic </text><text x="224" y="57" font-size="11" fill="var(--ink)"> type </text><text x="224" y="72" font-size="11" fill="var(--ink)"> rate Hz </text><text x="224" y="87" font-size="11" fill="var(--ink)"> expected </text><text x="224" y="102" font-size="11" fill="var(--ink)"> age ms </text><text x="224" y="117" font-size="11" fill="var(--ink)"> drops</text><text x="224" y="132" font-size="11" fill="var(--ink)">rows from /comms/&lt;topic&gt;/stats, one row per topic, stale rows greyed</text><rect x="216" y="216" width="416" height="136" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="233" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView</text><text x="224" y="250" font-size="11" fill="var(--ink)">/comms/&lt;topic&gt;/rate_hz (selected branch) + age_ms</text></svg><ul><li>The topic table is the Foxglove-style Hz table: rate, expected rate, age since last message. A topic with no message past 3x its period goes yellow, past 10x red, with the gate named.</li><li>Tree rolls topics up by subsystem so you read the verdict first and the table second.</li><li>Data: MISSING today. Needs a small stats publisher per topic (count, last-seen) logged as scalars; Rerun does not know rates by itself.</li></ul></div>
+<div class="tab"><h3>Status</h3><p class="q">What is the robot doing now, and is each part ready?</p><svg viewBox="0 0 640 360" class="wire"><rect x="8" y="8" width="200" height="344" rx="4" fill="var(--pane)" style="stroke:var(--accent);stroke-width:2.5"/><text x="16" y="25" font-size="12" font-weight="600" fill="var(--ink)">Status tree (state, not health)</text><text x="16" y="42" font-size="11" fill="var(--ink)"></text><text x="16" y="57" font-size="11" fill="var(--ink)">state PICKING</text><text x="16" y="72" font-size="11" fill="var(--ink)">  arm: moving</text><text x="16" y="87" font-size="11" fill="var(--ink)">  gripper: open</text><text x="16" y="102" font-size="11" fill="var(--ink)">  belt: running</text><text x="16" y="117" font-size="11" fill="var(--ink)">health shown as the dot</text><text x="16" y="132" font-size="11" fill="var(--ink)">beside each name</text><rect x="216" y="8" width="416" height="110" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="25" font-size="12" font-weight="600" fill="var(--ink)">TextDocumentView</text><text x="224" y="42" font-size="11" fill="var(--ink)">selected: arm</text><text x="224" y="57" font-size="11" fill="var(--ink)">state moving   health GREEN (fresh 0.2 s)</text><text x="224" y="72" font-size="11" fill="var(--ink)">intent: go to pick pose   actual: 12 deg away</text><rect x="216" y="126" width="416" height="130" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="143" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView</text><text x="224" y="160" font-size="11" fill="var(--ink)">joint commanded_deg vs measured_deg (selected component)</text><rect x="216" y="264" width="416" height="88" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="281" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView (state lane)</text><text x="224" y="298" font-size="11" fill="var(--ink)">/state/&lt;node&gt; over time</text></svg><ul><li>State (what it is doing) and health (is it OK) are two separate columns, never one colour. Stale data is marked with a grey dot and its age.</li><li>Intent vs actual shown for the selected component, angles in degrees.</li><li>Data: joint commanded/measured and state docs exist today. MISSING: per-component intent and freshness.</li></ul></div>
+<div class="tab"><h3>Logs</h3><p class="q">Which component is talking, and what did it say?</p><svg viewBox="0 0 640 360" class="wire"><rect x="8" y="8" width="200" height="344" rx="4" fill="var(--pane)" style="stroke:var(--accent);stroke-width:2.5"/><text x="16" y="25" font-size="12" font-weight="600" fill="var(--ink)">Log tree (counts per node)</text><text x="16" y="42" font-size="11" fill="var(--ink)"></text><text x="16" y="57" font-size="11" fill="var(--ink)">cell  3 warn</text><text x="16" y="72" font-size="11" fill="var(--ink)">  arm  0</text><text x="16" y="87" font-size="11" fill="var(--ink)">  gripper  3 warn</text><text x="16" y="102" font-size="11" fill="var(--ink)">  camera  0</text><text x="16" y="117" font-size="11" fill="var(--ink)">  bt  0</text><rect x="216" y="8" width="416" height="60" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="25" font-size="12" font-weight="600" fill="var(--ink)">BarChartView</text><text x="224" y="42" font-size="11" fill="var(--ink)">warnings and errors per subsystem, last 5 min</text><rect x="216" y="76" width="416" height="276" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="93" font-size="12" font-weight="600" fill="var(--ink)">TextLogView</text><text x="224" y="110" font-size="11" fill="var(--ink)">/logs/** (wall time, entity path, level, body); level filter default WARN+</text></svg><ul><li>Opens on warnings and above; the INFO flood is one click away. The tree shows counts, so you see where noise comes from.</li><li>Log line path = the tree node, so a line is traceable to a component.</li><li>Data: TextLog exists today. Entity paths need to follow the tree node names.</li></ul></div>
+<div class="tab"><h3>Diagnostics</h3><p class="q">Why is this node not green: which check failed, with what number?</p><svg viewBox="0 0 640 360" class="wire"><rect x="8" y="8" width="200" height="344" rx="4" fill="var(--pane)" style="stroke:var(--accent);stroke-width:2.5"/><text x="16" y="25" font-size="12" font-weight="600" fill="var(--ink)">Diagnostic tree (ROS-style)</text><text x="16" y="42" font-size="11" fill="var(--ink)"></text><text x="16" y="57" font-size="11" fill="var(--ink)">[Y] gripper</text><text x="16" y="72" font-size="11" fill="var(--ink)">    [G] comms ok</text><text x="16" y="87" font-size="11" fill="var(--ink)">    [Y] temperature 61 C > 55 C</text><text x="16" y="102" font-size="11" fill="var(--ink)">    [G] current</text><text x="16" y="117" font-size="11" fill="var(--ink)">    [G] position error</text><rect x="216" y="8" width="416" height="100" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="25" font-size="12" font-weight="600" fill="var(--ink)">TextDocumentView</text><text x="224" y="42" font-size="11" fill="var(--ink)">check: temperature [gripper/temp]</text><text x="224" y="57" font-size="11" fill="var(--ink)">value 61 C   yellow above 55, red above 70</text><text x="224" y="72" font-size="11" fill="var(--ink)">gate: motor_thermal  since 11:58</text><rect x="216" y="116" width="416" height="150" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="133" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView</text><text x="224" y="150" font-size="11" fill="var(--ink)">check value with its limit lines drawn</text><rect x="216" y="274" width="416" height="78" rx="4" fill="var(--pane)" style="stroke:var(--line)"/><text x="224" y="291" font-size="12" font-weight="600" fill="var(--ink)">DataframeView</text><text x="224" y="308" font-size="11" fill="var(--ink)">all failing checks, newest first</text></svg><ul><li>Leaves are named checks with a value, a limit and a gate name; parents take the worst child (the diagnostic_aggregator rule).</li><li>This is where the whole tree is defined; the other tabs are filters of it.</li><li>Data: MISSING. Proposed new robot_msgs type: HealthNode(name, parent, level, value, limit, gate, stamp), logged at /health/&lt;path&gt;. robot_thermal_performance already has caps to reuse.</li></ul></div>
+<div class="trade"><h3>Trade-offs</h3><ul>
+<li>Rerun limit, said plainly: a view cannot be clicked to retarget other views. The tree can only be a TextDocumentView (not clickable) or Rerun's own entity tree. Real interaction = Rerun selection plus per-subsystem sub-tabs, or a custom component outside Rerun.</li>
+<li>Needs the most new data of the five (HealthNode, comms stats, BT status); nothing is green until a publisher exists.</li>
+<li>Strength: generic. Any robot is just a different tree; verdict rules live in one place (Diagnostics).</li>
+<li>Weakness: the tree repeats on every tab, which costs a third of the width; the 3D scene is a side pane, not the anchor.</li>
+</ul></div>
+</section>
+<section class="proposal" id="p5">
+<h2>5 · Incident-centric</h2><p class="thesis">The robot is quiet until something goes wrong; every tab opens on the incident list, and picking an incident jumps the playhead to that moment and filters the whole layout to the 10 seconds around it.</p>
+<p class="best">Best at: "what went wrong and why" after a stall or a failed pick, and staying calm when all is well · Weakest at: browsing a healthy robot for its own sake (no free-roaming overview of live detail) and it depends on an incident feed that does not exist yet.</p>
+<div class="tab"><h3>Overview</h3><p class="q">Is anything wrong right now, and if so what was the first thing that broke?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="4" y="4" width="632" height="44" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="10" y="19" font-size="12" font-weight="600" fill="var(--ink)">Verdict · TextDocumentView</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">GREEN/YELLOW/RED + named gate · state [/state/phase] · uptime · fresh 0.4 s</text>
+<rect x="4" y="52" width="312" height="150" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="67" font-size="12" font-weight="600" fill="var(--ink)">Spatial3DView</text>
+<text x="10" y="81" font-size="11" fill="var(--ink)">/world/** arm and scene</text>
+<text x="10" y="94" font-size="11" fill="var(--ink)">joint turns amber/red only if</text>
+<text x="10" y="107" font-size="11" fill="var(--ink)">it is part of the open incident</text>
+<rect x="320" y="52" width="316" height="150" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="326" y="67" font-size="12" font-weight="600" fill="var(--ink)">Spatial2DView</text>
+<text x="326" y="81" font-size="11" fill="var(--ink)">/image/main + /image/obs</text>
+<text x="326" y="94" font-size="11" fill="var(--ink)">frame nearest the playhead</text>
+<text x="326" y="107" font-size="11" fill="var(--ink)">(live: latest, marked stale if old)</text>
+<rect x="4" y="206" width="632" height="150" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="221" font-size="12" font-weight="600" fill="var(--ink)">Incident strip · DataframeView</text>
+<text x="10" y="235" font-size="11" fill="var(--ink)">/incidents · severity · time · gate · one-line cause · count</text>
+<text x="10" y="248" font-size="11" fill="var(--ink)">click a row: playhead jumps to it, other panes follow</text>
+<text x="10" y="261" font-size="11" fill="var(--ink)">quiet robot: one line "No incidents in last 24 h"</text>
+</svg>
+<ul><li>Top pane answers in one line; amber/red appear nowhere else unless an incident is open.</li><li>Utilisation / uptime are two numbers in the verdict line, not a tile wall (detail in Status).</li><li>Data: 3D, cameras, /state exist; verdict gate and /incidents are MISSING (derive from /health transitions, see Diagnostics).</li></ul></div>
+<div class="tab"><h3>Behaviour Tree</h3><p class="q">Which node failed, and what ran just before it?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="4" y="4" width="632" height="40" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="19" font-size="12" font-weight="600" fill="var(--ink)">Incident strip · DataframeView</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">/incidents: time, severity, gate, cause · quiet: "No incidents"</text>
+<rect x="4" y="48" width="420" height="308" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="10" y="63" font-size="12" font-weight="600" fill="var(--ink)">GraphView</text>
+<text x="10" y="77" font-size="11" fill="var(--ink)">/bt/tree (node graph)</text>
+<text x="10" y="90" font-size="11" fill="var(--ink)">nodes grey; the node that returned FAILURE at the</text>
+<text x="10" y="103" font-size="11" fill="var(--ink)">playhead is red, its ancestors amber</text>
+<text x="10" y="116" font-size="11" fill="var(--ink)">selected incident = frozen tree at that tick</text>
+<rect x="428" y="48" width="208" height="150" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="434" y="63" font-size="12" font-weight="600" fill="var(--ink)">TextLogView</text>
+<text x="434" y="77" font-size="11" fill="var(--ink)">/bt/events: node, status,</text>
+<text x="434" y="90" font-size="11" fill="var(--ink)">blackboard keys at failure</text>
+<rect x="428" y="202" width="208" height="154" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="434" y="217" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView</text>
+<text x="434" y="231" font-size="11" fill="var(--ink)">/bt/<node>/status as steps</text>
+<text x="434" y="244" font-size="11" fill="var(--ink)">last 30 s before incident</text>
+</svg>
+<ul><li>Tree is one picture (GraphView), coloured by the failure; not a live ticker.</li><li>Rerun GraphView cannot animate per-tick recolouring smoothly; colour is per logged timestamp, scrub to see it.</li><li>Data: tree structure and per-node status MISSING as robot_msgs (pick-loop BT exists, not published to the viewer).</li></ul></div>
+<div class="tab"><h3>System Comms</h3><p class="q">Which link or topic went silent or slow, and when?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="4" y="4" width="632" height="40" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="19" font-size="12" font-weight="600" fill="var(--ink)">Incident strip · DataframeView</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">/incidents: time, severity, gate, cause · quiet: "No incidents"</text>
+<rect x="4" y="48" width="420" height="308" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="10" y="63" font-size="12" font-weight="600" fill="var(--ink)">DataframeView</text>
+<text x="10" y="77" font-size="11" fill="var(--ink)">Per-topic table (Foxglove-style):</text>
+<text x="10" y="90" font-size="11" fill="var(--ink)">topic · Hz now · expected · age · drops</text>
+<text x="10" y="103" font-size="11" fill="var(--ink)">problems first; healthy rows fold into</text>
+<text x="10" y="116" font-size="11" fill="var(--ink)">"23 topics OK"; broken topic row amber</text>
+<text x="10" y="129" font-size="11" fill="var(--ink)">values follow the playhead</text>
+<rect x="428" y="48" width="208" height="150" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="434" y="63" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView</text>
+<text x="434" y="77" font-size="11" fill="var(--ink)">/comms/<topic>/hz</text>
+<text x="434" y="90" font-size="11" fill="var(--ink)">selected row, with expected band</text>
+<rect x="428" y="202" width="208" height="154" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="434" y="217" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView</text>
+<text x="434" y="231" font-size="11" fill="var(--ink)">/comms/<topic>/latency_ms</text>
+<text x="434" y="244" font-size="11" fill="var(--ink)">and message gaps</text>
+</svg>
+<ul><li>Hz table is a DataframeView over /comms/* scalars; the playhead reads the row values at that time (the Foxglove-like Hz view you miss).</li><li>Gap detector turns "no message > 3x period" into an incident.</li><li>Data: topic rate/age/drops MISSING; needs a small publisher that counts messages per topic.</li></ul></div>
+<div class="tab"><h3>Status</h3><p class="q">What was the robot doing and what did it intend, at the moment of the incident?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="4" y="4" width="632" height="40" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="19" font-size="12" font-weight="600" fill="var(--ink)">Incident strip · DataframeView</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">/incidents: time, severity, gate, cause · quiet: "No incidents"</text>
+<rect x="4" y="48" width="632" height="60" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="10" y="63" font-size="12" font-weight="600" fill="var(--ink)">StateTimelineView</text>
+<text x="10" y="77" font-size="11" fill="var(--ink)">/state/actual: idle / pick / place / recover, incident marks</text>
+<text x="10" y="90" font-size="11" fill="var(--ink)">/state/intent lane directly under it</text>
+<rect x="4" y="112" width="312" height="244" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="127" font-size="12" font-weight="600" fill="var(--ink)">TextDocumentView</text>
+<text x="10" y="141" font-size="11" fill="var(--ink)">/notes/status at playhead:</text>
+<text x="10" y="154" font-size="11" fill="var(--ink)">state, intent, last 3 transitions,</text>
+<text x="10" y="167" font-size="11" fill="var(--ink)">uptime / utilisation (numbers)</text>
+<text x="10" y="180" font-size="11" fill="var(--ink)">fresh-or-stale stamp</text>
+<rect x="320" y="112" width="316" height="244" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="326" y="127" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView</text>
+<text x="326" y="141" font-size="11" fill="var(--ink)">/joints/<j>/commanded_deg</text>
+<text x="326" y="154" font-size="11" fill="var(--ink)">vs measured_deg (degrees) - tab per joint,</text>
+<text x="326" y="167" font-size="11" fill="var(--ink)">following error shaded when over limit</text>
+</svg>
+<ul><li>Intent vs actual shown as two lanes; the gap that opens before an incident is the clue.</li><li>Joint plots exist today (8 joints); state exists; intent and incident markers MISSING.</li><li>Utilisation = time in "pick" / time powered; derived in /dashboard/*, MISSING.</li></ul></div>
+<div class="tab"><h3>Logs</h3><p class="q">What did the robot say in the minutes around the incident?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="4" y="4" width="632" height="40" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="19" font-size="12" font-weight="600" fill="var(--ink)">Incident strip · DataframeView</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">/incidents: time, severity, gate, cause · quiet: "No incidents"</text>
+<rect x="4" y="48" width="632" height="230" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="10" y="63" font-size="12" font-weight="600" fill="var(--ink)">TextLogView</text>
+<text x="10" y="77" font-size="11" fill="var(--ink)">/logs: wall time, entity path, level, body</text>
+<text x="10" y="90" font-size="11" fill="var(--ink)">default filter: WARN+ near the selected incident</text>
+<text x="10" y="103" font-size="11" fill="var(--ink)">click a line: playhead jumps to it</text>
+<text x="10" y="116" font-size="11" fill="var(--ink)">INFO hidden until asked</text>
+<rect x="4" y="282" width="632" height="74" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="297" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView</text>
+<text x="10" y="311" font-size="11" fill="var(--ink)">/logs/count_by_level (warn/error per s); spikes = incidents</text>
+</svg>
+<ul><li>Quiet by default: INFO is hidden until asked; the count histogram tells you whether hiding it lost anything.</li><li>Today TextLog shows everything, no filter; the level filter is a blueprint setting; the +/-30 s window follows the incident only by hand in Rerun (MISSING: no auto-follow).</li><li>Data: /logs exists; count_by_level MISSING.</li></ul></div>
+<div class="tab"><h3>Diagnostics</h3><p class="q">Which component is unhealthy, since when, and is its data still fresh?</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="4" y="4" width="632" height="40" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="19" font-size="12" font-weight="600" fill="var(--ink)">Incident strip · DataframeView</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">/incidents: time, severity, gate, cause · quiet: "No incidents"</text>
+<rect x="4" y="48" width="632" height="170" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="10" y="63" font-size="12" font-weight="600" fill="var(--ink)">StateTimelineView</text>
+<text x="10" y="77" font-size="11" fill="var(--ink)">/health/<component>: ok green / warn amber / error red / stale grey</text>
+<text x="10" y="90" font-size="11" fill="var(--ink)">one lane per component; first lane to leave green</text>
+<text x="10" y="103" font-size="11" fill="var(--ink)">is the root-cause candidate</text>
+<rect x="4" y="222" width="312" height="134" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="237" font-size="12" font-weight="600" fill="var(--ink)">TextDocumentView</text>
+<text x="10" y="251" font-size="11" fill="var(--ink)">/notes/diagnostics:</text>
+<text x="10" y="264" font-size="11" fill="var(--ink)">component, message, key values</text>
+<text x="10" y="277" font-size="11" fill="var(--ink)">(motor temp, bus errors)</text>
+<rect x="320" y="222" width="316" height="134" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="326" y="237" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView</text>
+<text x="326" y="251" font-size="11" fill="var(--ink)">/diag/<component>/<value></text>
+<text x="326" y="264" font-size="11" fill="var(--ink)">temp, voltage, current vs limit</text>
+</svg>
+<ul><li>This tab is the evidence behind the incident list: health transitions create the incidents.</li><li>Health lanes exist today (/health in robot_state dashboard); incident derivation (first-to-fail, dedupe) is MISSING.</li><li>Health is shown apart from state: a green robot can be "idle" and a red one "picking".</li></ul></div>
+<div class="tab"><h3>Incidents (extra)</h3><p class="q">Replay one incident end to end.</p>
+<svg viewBox="0 0 640 360" class="wire" role="img">
+<rect x="4" y="4" width="632" height="44" rx="3" fill="var(--pane)" stroke="var(--accent)" stroke-width="2"/>
+<text x="10" y="19" font-size="12" font-weight="600" fill="var(--ink)">Incident header · TextDocumentView</text>
+<text x="10" y="33" font-size="11" fill="var(--ink)">Pick #412 dropped · RED · gate grasp-hold · first fault [/health/gripper] 3.2 s before</text>
+<rect x="4" y="52" width="312" height="200" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="67" font-size="12" font-weight="600" fill="var(--ink)">Spatial3DView</text>
+<text x="10" y="81" font-size="11" fill="var(--ink)">/world/** at the incident time,</text>
+<text x="10" y="94" font-size="11" fill="var(--ink)">trail of last 10 s of end effector</text>
+<rect x="320" y="52" width="316" height="200" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="326" y="67" font-size="12" font-weight="600" fill="var(--ink)">Spatial2DView</text>
+<text x="326" y="81" font-size="11" fill="var(--ink)">/image/main frames around it</text>
+<rect x="4" y="256" width="632" height="100" rx="3" fill="var(--pane)" stroke="var(--line)" stroke-width="1"/>
+<text x="10" y="271" font-size="12" font-weight="600" fill="var(--ink)">TimeSeriesView</text>
+<text x="10" y="285" font-size="11" fill="var(--ink)">gripper force, state lane, comms Hz; incident marked</text>
+</svg>
+<ul><li>One page per incident, reached from any strip row; closing the incident returns you to where you were.</li><li>Rerun cannot generate a page per incident; this is one fixed tab whose time range you set by clicking the strip row.</li></ul></div>
+<div class="trade"><h3>Trade-offs</h3><ul>
+<li>Calm by design: a healthy robot shows one green line and a short empty list; nothing flashes.</li>
+<li>Needs a new incident feed (/incidents) built from health transitions, BT failures, comms gaps and log errors; without it every tab degrades to its plain view.</li>
+<li>Rerun limits: no auto-hiding panes, no auto-filter by selected incident, no row-click-to-playhead on a generic table (log lines do; other tables may need a click on the timeline). Plan for manual scrubbing at first.</li>
+<li>Weak for tuning or watching a robot that is fine; Composed Robot layout covers that.</li>
+</ul></div>
+</section>
+
+<div class="rate" id="rate"><h2>Why joint data arrives at ~1 Hz, and is Rerun lazy like Foxglove?</h2><h2>Why joint data in the live Rerun stream is ~1 Hz — 2026-12-05</h2>
+
+<p><b>Verdict:</b> the 1 Hz is not Rerun and not batching. The live joint channel is <code>rerun_bridge.py</code> re-reading <code>arm_hold.json</code>, which <code>arm_hold</code> rewrites <b>once a second</b> by design. During a real pick session no joint data streams live at all: the session&#x27;s 50 Hz traces reach the viewer only as a post-session replay (20 FPS, on the <code>plant_time</code> timeline), so on the <code>wall</code> timeline you see only the 1 Hz dots.</p>
+
+<h3>1. What produces the stream</h3>
+
+<ul>
+<li><code>/home/bam/bam-cell-provisioning/release/arm/rerun_bridge.py</code> (commit 94b78a7 HEAD): <code>rr.init(&quot;bam_cell_arm&quot;, …)</code> + <code>rr.connect_grpc(RERUN_URL)</code> (:124-128), started by <code>supervisor.py</code> <code>Bridge.ensure</code> (:417-434) when <code>RERUN_URL</code> is set.</li>
+<li>It never touches the control loop. Three paths log joints:</li>
+<table><tr><th>path</th><th>source file</th><th>rate</th><th>timeline</th></tr><tr><td><code>log_hold</code> (:679-688), called from main loop (:779-787) in mode <code>hold</code>/<code>run</code></td><td><code>~/.local/state/rack/arm_hold.json</code></td><td><b>1 Hz</b> (file mtime gate :781-782)</td><td><code>wall</code></td></tr><tr><td><code>replay_real</code> (:564-614), via <code>LiveReal.poll</code> &quot;following REAL session&quot; (:641)</td><td>finished session&#x27;s <code>timeline.npz</code>, <code>j1.npz</code>, <code>wrist_timeline.npz</code>, <code>claw_timeline.npz</code> (written only when the session ends)</td><td><code>FPS = 20</code> (:48), paced at <code>SPEED = 2</code> (:47, :611) → 40 frames/s wall</td><td><code>plant_time</code></td></tr><tr><td><code>replay_round</code> (:177-215)</td><td>twin <code>pan.npz</code></td><td>20 FPS</td><td><code>plant_time</code></td></tr></table>
+<li>Docstring says it outright (:13, :24-31): &quot;hold and run from arm_hold.json&#x27;s per-board q / target (1 Hz, what arm_hold writes)&quot;; real sessions &quot;write [their] npz traces only when [they] end&quot;.</li>
+</ul>
+
+<h3>2. Exact cause of ~1 Hz</h3>
+
+<ul>
+<li><code>bam_ws/src/dev/bam_rack_twin/bam_rack_twin/hardware/arm_hold.py:99</code> — <code>if loop.time() - last_write &gt; 1.0:</code> then writes <code>arm_hold.json</code> (:100-104). The hold loop itself ticks at <code>PERIOD_S = 0.02</code> (50 Hz, :36/:105). Same in the vendored pin the box runs (<code>release/arm/vendor/code.tar</code> → <code>armhold-next53/.../arm_hold.py:121</code>, <code>PERIOD_S = 0.02</code> :56).</li>
+<li><code>rerun_bridge.py:781-785</code> logs only when that file&#x27;s mtime changes → one sample per joint per second, stamped <code>wall = time.time()</code> (:680).</li>
+<li>During a REAL session arm-hold is stopped (supervisor.py:1453-1454: the session stops the unit and takes the bus) and <code>repick.py</code> does not call <code>viewer_state.publish_joint_state</code> (checked bam_ws HEAD and the vendored pin) → **no live joint samples at all mid-session**; they appear later via the replay.</li>
+<li>Secondary limits once that is fixed: the bridge main loop sleeps <code>TAIL_PERIOD_S = 0.5</code> (:51, :790) and checks hold state on a 1 s cadence (:757) — any faster tail must run in its own thread or shorten that loop.</li>
+<li>NOT the cause: RERUN_FLUSH_TICK_SECS (default 0.2 s, rerun <code>recording_stream.py:221-222</code>; not set in arm_env.json/supervisor) — batching delays delivery by ≤200 ms but never drops or decimates rows.</li>
+</ul>
+
+<h3>3. Measured (tapped the 9880 proxy read-only for 40 s: <code>rerun rerun+http://127.0.0.1:9880/proxy --save live.rrd</code>, 192 MB, server&#x27;s buffered history ~79 min)</h3>
+
+<p>Median per-entity sample rate (unique timestamps), recording <code>bam_cell_arm</code>:</p>
+
+<table><tr><th>entity</th><th><code>wall</code> (live hold)</th><th><code>plant_time</code> (post-session replay)</th><th>native source (session npz)</th></tr><tr><td>joints/J1, J2, C1 /{measured,commanded}_deg</td><td><b>0.99 Hz</b> (n≈3000 over 79 min)</td><td>20 Hz (mean 8 Hz: timeline.npz only records during moves)</td><td>50 Hz</td></tr><tr><td>joints/W1, W2, W3 /{measured,commanded}_deg</td><td><b>0.99 Hz</b></td><td>20 Hz (mean 19.5)</td><td>49.9 Hz</td></tr><tr><td>joints/claw/{measured,commanded}_deg</td><td><b>0.99 Hz</b></td><td>20 Hz</td><td>49.9 Hz</td></tr><tr><td>joints/claw/gap_mm</td><td>replay only</td><td>20 Hz</td><td>49.9 Hz</td></tr><tr><td>arm/&lt;body&gt; transforms (11 bodies)</td><td>replay only (6 replay starts)</td><td>20 Hz (mean 8)</td><td>—</td></tr><tr><td>session/events, session/state</td><td>event-driven (~42 rows)</td><td>per event</td><td>—</td></tr><tr><td>status, status/log</td><td>on change (45 rows / 79 min)</td><td>—</td><td>—</td></tr></table>
+
+<p>On <code>log_time</code> the replay rows show 40 Hz medians (20 FPS × SPEED 2) — that is a burst, not a live rate. Native trace rates from the workstation&#x27;s latest real run <code>bam_rig_runs/pick_loop_full_arm_repick_real_141126</code> (box sessions are on the box). Note: the control loop is <b>50 Hz</b> (arm_hold PERIOD_S 0.02; traces at 50 Hz), not 100 Hz+.</p>
+
+<h3>4. Is Rerun &quot;smart like Foxglove&quot;? — No (confirmed for rerun-sdk / CLI 0.40.0, installed in data_recorder/.venv)</h3>
+
+<ul>
+<li>SDK: every <code>rr.log</code> goes into the micro-batcher and is flushed to every sink regardless of any viewer state (<code>rerun/recording_stream.py:212-226</code>: batches flushed on <code>RERUN_FLUSH_TICK_SECS</code> 0.2 s / <code>RERUN_FLUSH_NUM_BYTES</code> 1 MiB; &quot;new recording streams always begin connected to a buffered sink&quot;, :246). There is no subscription back-channel from the viewer.</li>
+<li>Server (<code>--serve-web</code>): <code>rerun --help</code>: &quot;The server buffers log messages for the benefit of late-arriving viewers. When this limit is reached, Rerun will drop the oldest data&quot; (<code>--server-memory-limit</code>, default 1 GiB; 9880 runs with 2 GiB). A new client gets the whole buffer (my tap received 79 min of history), optionally <code>--newest-first</code>.</li>
+<li>Viewer: ingests everything into its store; <code>--memory-limit</code> likewise drops oldest. Blueprint visibility only affects what is rendered/queried, not what is transferred.</li>
+<li>So unlike Foxglove (which subscribes per panel/topic), cost scales with what the bridge logs, not with what is looked at.</li>
+</ul>
+
+<h3>5. Recommended fix</h3>
+
+<p>1. <b>Live joints at 20 Hz with no arm-code change (hold mode):</b> arm_hold already publishes every tick to <code>viewer_state.publish_joint_state</code> → <code>~/.local/state/bam_viewer/joints.json</code>, throttled to 20 Hz (<code>viewer_state.py:31</code> <code>PERIOD_S = 0.05</code>; call site <code>arm_hold.py:93</code>). Have <code>rerun_bridge.py</code> tail <b>that</b> file (mtime-gated, in its own thread polling every 25 ms) instead of <code>arm_hold.json</code> for <code>joints/&lt;j&gt;/*</code>, stamping <code>wall</code> from the file&#x27;s <code>stamp_utc</code> (not <code>time.time()</code>). Keep <code>arm_hold.json</code> for status/faults at 1 Hz. 2. <b>Live joints during REAL sessions:</b> add the same <code>publish_joint_state(replies, source=&quot;repick&quot;, background=True)</code> to repick&#x27;s control tick (bam_ws <code>bam_rack_twin/hardware/repick.py</code>, then re-pin the vendor). One throttled, never-raising call; the bridge tail from (1) then covers sessions too. Keep the post-session 20 FPS replay for the CAD pose on <code>plant_time</code>, or raise its FPS to 50 to show the native traces undecimated. 3. <b>Rate:</b> 20 Hz live is enough to see motion; 50 Hz (native) only if you want every tick — then publish from the tick rather than via the 20 Hz joints.json throttle.</p>
+
+<p><b>Bandwidth:</b> measured ~49 B per scalar row in the tapped store (222 140 B / 4 499 rows, includes 3 timelines). 7 joints × (measured + commanded) + gap_mm = 15 scalar entities:</p>
+<ul>
+<li>20 Hz: 15 × 20 × 49 B ≈ <b>15 KB/s</b></li>
+<li>50 Hz: ≈ <b>37 KB/s</b>; 100 Hz: ≈ 74 KB/s</li>
+<li>plus CAD pose (11 Transform3D, ~76 B/row) at 20 Hz ≈ 17 KB/s.</li>
+</ul>
+<p>All trivial on the LAN; the server buffer (2 GiB) then holds ~10+ h at 50 Hz. (Biggest real cost is the static meshes, re-sent on every reconnect, <code>rerun_bridge.py:721-723</code>.)</p>
+
+<p><b>Per-entity Hz like Foxglove&#x27;s topic-rate column:</b> no built-in rate column found in rerun 0.40 (CLI/SDK; the viewer shows rows, not rates). Do it in the bridge: count rows per logged entity in a 2 s sliding window, and once a second log <code>comms/rates/&lt;entity&gt;</code> as <code>rr.Scalars(hz)</code> (plots any channel&#x27;s rate over time) plus one <code>comms/rates</code> <code>TextDocument</code> markdown table (entity → Hz, last sample age). Put a <code>DataframeView(origin=&quot;comms/rates&quot;)</code> in the blueprint for the table-like view. Also log <code>comms/age_s/&lt;entity&gt;</code> (now − source stamp) so a stale file shows as rising age, not just a low rate.</p></div>
+</main><script>
+const bs=[...document.querySelectorAll('nav.lens button')];
+function pick(id){bs.forEach(b=>b.setAttribute('aria-selected',b.dataset.id===id));
+document.querySelectorAll('section.proposal').forEach(s=>s.classList.toggle('on',s.id===id));
+try{localStorage.setItem('monitor-lens',id)}catch(e){}}
+bs.forEach(b=>b.onclick=()=>pick(b.dataset.id));
+let s='p1';try{s=localStorage.getItem('monitor-lens')||'p1'}catch(e){}pick(s);
+</script></body></html>
