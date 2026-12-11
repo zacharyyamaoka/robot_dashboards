@@ -4,7 +4,7 @@
 
 The station is like_keras examples/hw_parts (d0b3f26): `hw.pendulum.can11_hinge` (robot_models HardwareInterfaceServo
 over sim2real's MuJoCo twin of record) and `hw.link_camera` (bam_ws intel_rgbd's D435 twin as a robot_models rgbd
-camera), wrapped by like_keras.part. Its own script holds the hinge 5 deg past where it found it, asks it to identify
+camera), wrapped by robot_components.hardware (like_keras.part until A75). Its own script holds the hinge 5 deg past where it found it, asks it to identify
 itself after 1 s and sets the camera's exposure to 4 ms. This file runs that same script's components (imported, not
 copied) and adds listeners on the ports the script does not read: both parts' `diagnostics`, `settings` and the camera's
 frames. Nothing here opens a device (run.sh's BAM_LANE_NO_DEVICES=1, no DISPLAY).
@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 import like_keras as lk
-from like_keras import part as lkp
+from robot_components import hardware as lkp  # like_keras.part until like_keras A75
 from examples.hw_parts import station
 
 OUT = Path("/home/bam/robot_dashboards/reports/media/robot-viewer-2026-11-29/station")
