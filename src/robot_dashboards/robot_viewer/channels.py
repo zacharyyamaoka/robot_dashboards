@@ -40,23 +40,23 @@ _CAMERA_UTILITIES = (
     ("identify", "Identify (snapshot)", "interrupts", "take one frame and report what it shows"),
 )
 CONTRACT_FACTS: dict[str, tuple[str | None, str | None, str | None, tuple[str, ...], tuple[tuple[str, ...], ...]]] = {
-    "servo": ("ServoState", "ServoCommand", "ServoSettings", (*_CALLS, "command"), (
+    "servo": ("ServoState", "ServoCommand", "ServoConfig", (*_CALLS, "command"), (
         ("check_comms", "Check communication", "query", "read it once and report the joint that answered and how fast"),
         ("reset", "Reset…", "interrupts", "restart it: live settings return to the stored ones, the joint stops"),
         ("identify", "Identify (wiggle)", "moves",
          "a slow +-5 deg wiggle about where it is, three cycles at ~1 Hz, then hold where it started"))),
-    "camera/rgb": ("Image", None, "CameraSettings", (*_CALLS, "camera_info"), _CAMERA_UTILITIES),
-    "camera/rgbd": ("RgbdFrame", None, "CameraSettings", (*_CALLS, "camera_info"), _CAMERA_UTILITIES),
-    "camera/hyperspectral": ("SpectralFrame", None, "CameraSettings", (*_CALLS, "camera_info"), _CAMERA_UTILITIES),
-    "gripper": ("JointState", "GripperCommand", "GripperSettings", (*_CALLS, "command"), (
+    "camera/rgb": ("Image", None, "CameraConfig", (*_CALLS, "camera_info"), _CAMERA_UTILITIES),
+    "camera/rgbd": ("RgbdFrame", None, "CameraConfig", (*_CALLS, "camera_info"), _CAMERA_UTILITIES),
+    "camera/hyperspectral": ("SpectralFrame", None, "CameraConfig", (*_CALLS, "camera_info"), _CAMERA_UTILITIES),
+    "gripper": ("JointState", "GripperCommand", "GripperConfig", (*_CALLS, "command"), (
         ("check_comms", "Check communication", "query", "read its width once and report how fast it answered"),
         ("reset", "Reset…", "interrupts", "restart it: live settings return to the stored ones, the jaws stop"),
         ("identify", "Identify (twitch)", "moves", "open the jaws a few millimetres and back"))),
-    "conveyor": ("JointState", "ServoCommand", "ConveyorSettings", (*_CALLS, "command"), (
+    "conveyor": ("JointState", "ServoCommand", "ConveyorConfig", (*_CALLS, "command"), (
         ("check_comms", "Check communication", "query", "read the belt once and report how fast it answered"),
         ("reset", "Reset…", "interrupts", "restart the drive: the belt stops, live settings return to the stored ones"),
         ("identify", "Identify (jog)", "moves", "run the belt slowly forward for one second, then stop"))),
-    "encoder": ("JointState", None, "EncoderSettings", _CALLS, (
+    "encoder": ("JointState", None, "EncoderConfig", _CALLS, (
         ("check_comms", "Check communication", "query", "read the angle once and report how fast it answered"),
         ("reset", "Reset…", "interrupts", "restart it: live settings return to the stored ones"))),
 }  # fmt: skip
