@@ -48,7 +48,12 @@ def node_of(node: L.Node) -> dict[str, Any]:
 
 
 def layout_json(node: L.Node, *, speed: float = 1.0) -> dict[str, Any]:
-    return fl.layout(node_of(node), speed=speed)
+    doc = fl.layout(node_of(node), speed=speed)
+    # WHY: robot-msg-viz before 4964cd2 (2026-12-11) also writes Lichtblick's title key, and pyproject's >=0.1.0 and the
+    # site workflow's pin both allow it; Zach: "we should stop using Lichtblick." Delete once both require 4964cd2.
+    for config in doc["configById"].values():
+        config.pop("lichtblickPanelTitle", None)
+    return doc
 
 
 def dumps(node: L.Node) -> str:
