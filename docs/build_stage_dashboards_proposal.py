@@ -148,7 +148,7 @@ STAGES = [
                ("Blackboard", "the values the tree read and wrote, over time"),
                ("Failures", "failures per node and per reason, across the run")],
          inputs="behavior.BTState (node statuses, tick) · the blackboard (a robot_msgs type for it is a gap)",
-         donors=[("Pick Pipeline tab 7 today", "tab7"), ("robot_bt serve (live tree)", Path("/home/bam/robot_bt/reports/media/02-warmup-running.png"))],
+         donors=[("Pick Pipeline tab 7 today", "tab7"), ("robot_bt serve (live tree)", Path("/home/bam/robot_behaviour_tree/reports/media/02-warmup-running.png"))],
          deep="Groot2 (not installed: your call on the 38 MB AppImage) / robot_bt serve"),
     dict(n=8, key="system_comms", title="System Comms", status="new · from Pick Pipeline tab 8 + like_keras",
          question="Are the messages flowing on time between the components, and is every component healthy?",

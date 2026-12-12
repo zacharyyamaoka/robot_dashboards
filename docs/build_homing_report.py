@@ -169,7 +169,7 @@ method don't touch it. It never blocks bring-up: the new zero is still the best 
 <h2>Also decided for you (after the first draft)</h2>
 <ul>
 <li><b>The Nov 22 J2/C1 rebuild and J1's Nov 22 overhead refine are the new baseline</b>, each cited in <code>adapters.bam_homed.ACCEPTED</code>: the hand-eye was refit after them. Nov 28 now reads C1 pass and J2 warn (−0.165°, the number the Nov 28 map note gives). Undo: delete the entry, or <code>git -C /home/bam/robot_diagnostics revert 89935a0</code>.</li>
-<li><b>RealArm answers the check</b>: it reads the homed maps through robot_diagnostics' own environment and only reads files, never touching the arm. Called for real, it returns <code>pass</code> today. Undo: <code>git -C /home/bam/robot_bt revert 39b4fd0</code>.</li>
+<li><b>RealArm answers the check</b>: it reads the homed maps through robot_diagnostics' own environment and only reads files, never touching the arm. Called for real, it returns <code>pass</code> today. Undo: <code>git -C /home/bam/robot_behaviour_tree revert 39b4fd0</code>.</li>
 </ul>
 
 <h2>Deliberately not done</h2>
