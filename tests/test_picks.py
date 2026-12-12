@@ -157,7 +157,7 @@ def test_a_refresh_rereads_only_the_run_that_grew_and_never_an_mcap(root, monkey
 
 
 def test_the_endpoint_serves_it_timed_and_the_bases_point_at_it(root, tmp_path):
-    served = start([root], port=0, cache=tmp_path / "cache", lichtblick_home=False)
+    served = start([root], port=0, cache=tmp_path / "cache")
     try:
         url = served.url.rstrip("/")
         with urllib.request.urlopen(f"{url}/api/picks.json?since={T0 - 60}&until={T0 + 7200}&backend=mujoco", timeout=30) as r:

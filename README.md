@@ -89,9 +89,9 @@ is in the URL (`#robot_viewer?runs=<id>,<id>`). Add a view with one `View(...)` 
 127.0.0.1 and registers the layouts below as named blueprints (composed_robot the default). The runs table, filters,
 opening a run and switching layouts are Rerun's own (`src/robot_dashboards/rerun_catalog.py`).
 
-**Foxglove without a sign-in:** `robot-dashboard lichtblick fetch` downloads the pinned Lichtblick web build (Foxglove
-Studio's MPL-2.0 fork, v1.31.0, origin and sha256 in its SOURCE.json); `robot-dashboard serve` then serves it, and Open
-in Foxglove opens the run's chunks with the layout in it (`layoutUrl`).
+**Open in Foxglove** opens the run's chunks in real Foxglove: `https://app.foxglove.dev/?ds=remote-file&ds.url=…` (one
+`ds.url` per chunk) in a new tab; the desktop app takes the same source as `foxglove://open?ds=remote-file&ds.url=…`
+(`foxglove-studio`). The layout cannot ride along (Foxglove takes only `layoutId`): import its JSON once per robot.
 
 **Layouts** (`src/robot_dashboards/layouts/`): one backend-free spec per layout (composed robot, joint tracking,
 events / timeline, raw messages; every robot_dashboards use case through an adapter, or listed with what it lacks; custom

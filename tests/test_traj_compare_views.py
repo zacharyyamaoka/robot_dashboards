@@ -68,7 +68,7 @@ def test_the_app_serves_the_dataset_report_as_a_layout(runs, tmp_path):
     from robot_dashboards.dashboard.server import start
 
     root, ids = runs
-    app = start([root], port=0, cache=tmp_path / "cache" / "viewer", lichtblick_home=False)
+    app = start([root], port=0, cache=tmp_path / "cache" / "viewer")
     try:
         reply = json.loads(urllib.request.urlopen(
             f"{app.url}api/viewer?runs={ids['real']},{ids['sim']}&layout=dataset_report", timeout=120).read())

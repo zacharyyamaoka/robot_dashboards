@@ -10,7 +10,7 @@ HERE = Path(__file__).parent
 
 
 def package(out: Path) -> Path:
-    """Write the .foxe (a zip of package.json and dist/extension.js) to `out`; Foxglove/Lichtblick install it by drop."""
+    """Write the .foxe (a zip of package.json and dist/extension.js) to `out`; Foxglove installs it by drop."""
     manifest = json.loads((HERE / "package.json").read_text())
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:

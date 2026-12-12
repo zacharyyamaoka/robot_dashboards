@@ -89,24 +89,21 @@ def foxglove_export(layout: layouts.Layout, entry: Any, out_dir: Path) -> dict[s
             "how": f"Foxglove ▸ Layouts ▸ Import from file… ▸ {target} (once per robot; then pick “{target.stem}”)"}
 
 
-def foxglove_links(chunk_urls: Sequence[str], layout_url: str, lichtblick: str | None = None) -> dict[str, Any]:
-    """Deep links that open a run's chunks (served over HTTP with Range) as ONE stitched source.
+def foxglove_links(chunk_urls: Sequence[str], layout_url: str) -> dict[str, Any]:
+    """Links that open a run's chunks (served over HTTP with Range) as ONE stitched source in real Foxglove.
 
-    - `foxglove_link`: Foxglove desktop, `foxglove://open?ds=remote-file&ds.url=…` (one ds.url per chunk). Its layout
-      cannot ride along: Foxglove 3.6.1 takes only `layoutId`, a layout saved in the account (Import from file once).
-    - `lichtblick_link`: Lichtblick (the MPL fork, no sign-in), when its build is served (`lichtblick`, else
-      `ROBOT_DASHBOARD_LICHTBLICK_URL`): the same source plus `layoutUrl`, so the layout comes with it (trial 7b).
+    - `foxglove_web_link`: app.foxglove.dev, `?ds=remote-file&ds.url=…` (one ds.url per chunk); the one the dashboard opens.
+    - `foxglove_link`: the same source for the Foxglove desktop app, `foxglove://open?ds=remote-file&ds.url=…`.
+    Neither carries the layout: Foxglove takes only `layoutId`, a layout saved in the account, so the layout JSON
+    (`layout_url`) is imported once per robot (Layouts ▸ Import from file…).
     """
-    import os
     from urllib.parse import quote
 
+    # WHY real Foxglove, not Lichtblick: Zach bought Foxglove (2026-12-11): "we should stop using Lichtblick."
     sources = "&".join(f"ds.url={quote(u, safe='')}" for u in chunk_urls)
-    links = {"chunk_urls": list(chunk_urls), "layout_url": layout_url,
-             "foxglove_link": f"foxglove://open?ds=remote-file&{sources}"}  # fmt: skip
-    lichtblick = lichtblick or os.environ.get("ROBOT_DASHBOARD_LICHTBLICK_URL")
-    if lichtblick:
-        links["lichtblick_link"] = f"{lichtblick.rstrip('/')}/?ds=remote-file&{sources}&layoutUrl={quote(layout_url, safe='')}"
-    return links
+    return {"chunk_urls": list(chunk_urls), "layout_url": layout_url,
+            "foxglove_web_link": f"https://app.foxglove.dev/?ds=remote-file&{sources}",
+            "foxglove_link": f"foxglove://open?ds=remote-file&{sources}"}  # fmt: skip
 
 
 def html_page(layout: layouts.Layout, entries: Sequence[Any], cache: Path) -> Path:

@@ -30,7 +30,7 @@ consumers are simple you just convert to like rerun foxglove etc."*
 | Viewer | Status | What it takes |
 |---|---|---|
 | Rerun 0.40 | supported | blueprint + logging per dashboard (today's renderers) |
-| Foxglove | next | an MCAP of the ticks (robot_msgs.ros.write_bag already writes one Foxglove opens) + a layout JSON per dashboard (foxglove-sdk `foxglove.layouts`, MIT); map detections onto `ImageAnnotations` / `SceneUpdate` (the 3D panel has no native vision_msgs) and drive the URDF from `JointStates`. Caveats: a Basic seat cannot open local files; comparison mode and embedding are paid. Lichtblick (the open-source fork) takes `?layoutUrl=` and `lichtblick://`, so it may be the better second target. |
+| Foxglove | next | an MCAP of the ticks (robot_msgs.ros.write_bag already writes one Foxglove opens) + a layout JSON per dashboard (foxglove-sdk `foxglove.layouts`, MIT); map detections onto `ImageAnnotations` / `SceneUpdate` (the 3D panel has no native vision_msgs) and drive the URDF from `JointStates`. Caveats: a Basic seat cannot open local files; comparison mode and embedding are paid. |
 | Viser | later | a scene builder per dashboard on viser's API; static `.viser` recordings embed in the landing page. Isaac Lab moved its visualizer from Rerun to Viser in 3.2, so a viewer-neutral dashboard is worth it. |
 | Static HTML | later | robot_msgs' `.plot()` figures plus each dashboard's derived numbers, one self-contained page per run. |
 

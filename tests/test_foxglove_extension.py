@@ -75,8 +75,7 @@ def test_a_run_with_a_pose_topic_gets_a_3d_tab_in_both_renderers(tmp_path):
     assert [n.topics for n in L.walk(node) if isinstance(n, L.Scene3D)] == [("/tcp",)]
     doc = foxglove.layout_json(node)
     three_d = [c for k, c in doc["configById"].items() if k.startswith("3D!")]
-    assert three_d == [{"topics": {"/tcp": {"visible": True}}, "foxglovePanelTitle": "3D · /tcp",
-                        "lichtblickPanelTitle": "3D · /tcp"}]
+    assert three_d == [{"topics": {"/tcp": {"visible": True}}, "foxglovePanelTitle": "3D · /tcp"}]
     assert foxglove.validate(doc, {t.topic for t in info.topics}) == []
     export = render.foxglove_export(layouts.get("composed_robot"), entry, tmp_path / "fox")
     assert Path(export["extension"]).name == "robot-dashboard-converters.foxe" and export["problems"] == []
@@ -101,7 +100,7 @@ def test_the_run_browser_panel_lists_runs_opens_a_link_and_seeks_to_an_event(tmp
             for k, t in enumerate(np.linspace(0, 1, 6)):
                 run.log("/servo/state", ServoState(name=("j1",), position=[0.1 * k]), t=float(t))
             run.event("fault", t=0.6, code=33)
-    app = start([root], port=0, cache=tmp_path / "cache" / "viewer", lichtblick_home=False)
+    app = start([root], port=0, cache=tmp_path / "cache" / "viewer")
     try:
         import urllib.request
 
@@ -132,7 +131,7 @@ ext.initRunBrowser(ctx).then(() => {{
     out = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True).stdout)
     assert out["panels"] == ["Run browser"]
     assert out["listed"] == 2 and out["filtered"] == 1
-    assert out["visits"] == [doc["runs"][0]["foxglove_link"]]  # no Lichtblick served here: Foxglove's remote-file link
+    assert out["visits"] == [doc["runs"][0]["foxglove_link"]]
     second = doc["runs"][1]
     epoch = second["events"][0]["start"]
     assert out["seeks"] == [{"sec": int(epoch), "nsec": round((epoch - int(epoch)) * 1e9)}]  # run/1.2: epoch clock

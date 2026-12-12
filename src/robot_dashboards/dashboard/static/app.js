@@ -341,12 +341,13 @@ async function openInRerun(ids) {
 
 async function openInFoxglove(ids) {
   if (ids.length !== 1) return toast('Foxglove opens one run at a time: select one');
-  // WHY Lichtblick first when it is served: it opens the run's chunks AND the layout with no sign-in (layoutUrl);
-  // Foxglove desktop needs an account and a one-time Import from file for the layout
+  // WHY real Foxglove (Zach bought it, 2026-12-11: "we should stop using Lichtblick."): app.foxglove.dev opens the
+  // run's chunks in a new tab; the desktop app takes the same source as foxglove://open?ds=remote-file (foxglove_link)
   const export_ = await (await fetch(`/api/foxglove?runs=${encodeURIComponent(ids[0])}&layout=${encodeURIComponent(state.layout)}`)).json();
-  if (export_.ok && export_.lichtblick_link) {
-    window.open(export_.lichtblick_link, '_blank', 'noopener');
-    return toast(`Opened ${export_.chunk_urls.length} chunk(s) with this layout in Lichtblick (a new tab)`);
+  if (export_.ok && export_.foxglove_web_link) {
+    window.open(export_.foxglove_web_link, '_blank', 'noopener');
+    try { await navigator.clipboard.writeText(export_.layout); } catch {}
+    return toast(`Opened ${export_.chunk_urls.length} chunk(s) in app.foxglove.dev (a new tab). Layout: Layouts ▸ Import from file… ${export_.layout} (path copied); once per robot.`, 9000);
   }
   const reply = await (await fetch(`/api/open-in-foxglove?runs=${encodeURIComponent(ids[0])}&layout=${encodeURIComponent(state.layout)}`, { method: 'POST' })).json();
   if (!reply.ok) return toast(`Could not open: ${reply.error}`);

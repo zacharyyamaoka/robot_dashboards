@@ -1,6 +1,5 @@
 // Robot Dashboard converters: robot_msgs JSON -> Foxglove schemas, so stock panels draw robot_msgs topics.
-// Hand-written CommonJS, no build step (a .foxe is a zip of package.json + this file). Works in Foxglove and in
-// Lichtblick (same extension API: registerMessageConverter).
+// Hand-written CommonJS, no build step (a .foxe is a zip of package.json + this file). Works in Foxglove.
 //
 // WHY a converter, not a recorder change (data_recorder PEP 0001 section 6, 2026-11-30): the record keeps robot_msgs'
 // own types (`/tcp` stays geometry/Pose); Foxglove's 3D panel draws foxglove.PoseInFrame, which carries a frame and a
@@ -56,10 +55,10 @@ function catalogRows(doc, query) {
   });
 }
 
-// Where a click on a run goes: Lichtblick's link when the dashboard serves it (the layout rides along, no sign-in),
-// else Foxglove's remote-file link (one ds.url per chunk).
+// Where a click on a run goes: Foxglove's remote-file link (one ds.url per chunk); the desktop app's, since this panel
+// runs inside it.
 function openLink(run) {
-  return run.lichtblick_link || run.foxglove_link || null;
+  return run.foxglove_link || null;
 }
 
 // Where an event chip seeks: the player's clock. run/1.2 MCAPs log epoch time, so the event's epoch start; an older run

@@ -20,7 +20,7 @@ Endpoints (127.0.0.1 only; standard library HTTP):
     POST /api/sources {path} | {url}     open a run folder, a root, .mcap file(s), or a live connection (Rerun / Foxglove)
     GET  /rrd/<key>.rrd                  a built page (CORS on: the Rerun web viewer fetches it from its own origin)
     GET  /runs/<run_id>/<file>           a run's own files, read-only, with HTTP Range + CORS (Foxglove's remote-file source)
-    GET  /foxglove/layouts/<name>.json   a generated Foxglove layout (Lichtblick's layoutUrl)
+    GET  /foxglove/layouts/<name>.json   a generated Foxglove layout (the file to import once per robot)
     POST /api/open-in-rerun?runs=a,b&layout=k   the same page in the native Rerun viewer (D5's backdoor); &dry=1 builds only
     POST /api/keep?run=<id>&keep=1|0     pins a run (run.json `keep`, through data_recorder.runs.update)
 
@@ -112,8 +112,6 @@ class App:
     lock: threading.Lock = field(default_factory=threading.Lock)
     opened: list[subprocess.Popen] = field(default_factory=list)
     sources: list[dict] = field(default_factory=list)  # what was opened this session: folders, files, connections
-    lichtblick: Any = None  # the Lichtblick static server, when its build has been fetched (robot_dashboards.lichtblick)
-    lichtblick_url: str | None = None
 
     def add_source(self, body: dict) -> dict:
         """Open a path (a run folder, a root, .mcap file(s)) or a live connection URL; returns the source."""
@@ -175,9 +173,6 @@ class App:
                 self.viewer.wait(timeout=10)
             except (ProcessLookupError, subprocess.TimeoutExpired):
                 pass
-        if self.lichtblick is not None:
-            self.lichtblick.shutdown()
-            self.lichtblick.server_close()
         if self.server is not None:
             self.server.shutdown()
             self.server.server_close()
@@ -287,7 +282,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             out.append({k: row[k] for k in ("id", "name", "deployment", "robot", "backend", "kind", "status", "started",
                                             "duration_s", "fault")} | {"chunk_urls": chunks, "events": events,
                                                                        "t0_epoch": epoch or None,
-                       **render.foxglove_links(chunks, layout_url, lichtblick=self.app.lichtblick_url)})  # fmt: skip
+                       **render.foxglove_links(chunks, layout_url)})  # fmt: skip
         return {"schema": "robot-dashboard-catalog/1", "layout": layout.key, "runs": out}
 
     def _foxglove(self, query: dict) -> dict:
@@ -299,7 +294,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         base = f"http://{self.app.host}:{self.app.port}"
         chunk_urls = [f"{base}/runs/{selected[0].run_id}/{Path(m).name}" for m in export["mcaps"]]
         layout_url = f"{base}/foxglove/layouts/{Path(export['layout']).name}"
-        export.update(render.foxglove_links(chunk_urls, layout_url, lichtblick=self.app.lichtblick_url))
+        export.update(render.foxglove_links(chunk_urls, layout_url))
         return export
 
     # ── routes
@@ -445,7 +440,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def start(roots: list[Path] | None = None, *, host: str = "127.0.0.1", port: int | None = None,
-          cache: Path | None = None, lichtblick_home: Path | bool | None = None) -> App:  # fmt: skip
+          cache: Path | None = None) -> App:  # fmt: skip
     """Start the server in a thread (port None: DEFAULT_PORT, else the next free one)."""
     app = App(list(roots or recorder.roots()), host, 0, Path(cache or CACHE))
     handler = type("BoundHandler", (Handler,), {"app": app})
@@ -462,12 +457,6 @@ def start(roots: list[Path] | None = None, *, host: str = "127.0.0.1", port: int
     app.port = int(app.server.server_address[1])
     threading.Thread(target=app.server.serve_forever, daemon=True).start()
     picks.warm(app.roots)  # the Picks view's per-run cache, filled while the page loads (picks.warm's WHY)
-    if lichtblick_home is not False:
-        from robot_dashboards import lichtblick
-
-        root = lichtblick.web_root(lichtblick_home or None)
-        if root is not None:  # fetched once by `robot-dashboard lichtblick fetch`; served beside the dashboard
-            app.lichtblick, app.lichtblick_url = lichtblick.serve(root)
     return app
 
 

@@ -33,7 +33,7 @@ VIEWERS: dict[str, Viewer] = {
             "Per dashboard: a Foxglove layout (foxglove-sdk's foxglove.layouts, MIT) and a message mapping onto "
             "Foxglove schemas (ImageAnnotations for 2D boxes, SceneUpdate for 3D, JointStates for the URDF). "
             "Caveats found: a Basic seat cannot open local files, comparison mode and embedding are paid, and the 3D "
-            "panel has no native vision_msgs; Lichtblick (the open-source fork) takes ?layoutUrl= and lichtblick://.",
+            "panel has no native vision_msgs.",
         ),
         Viewer(
             "viser", "Viser", "roadmap",

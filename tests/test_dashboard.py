@@ -72,7 +72,7 @@ def app(tmp_path):
             time.sleep(0.05)
     finally:
         recorder_runs.FLUSH_EVERY_S = flush
-    served = start([root], port=0, cache=tmp_path / "cache", lichtblick_home=False)
+    served = start([root], port=0, cache=tmp_path / "cache")
     yield served, root
     served.stop()
 
